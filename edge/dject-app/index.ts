@@ -6,7 +6,7 @@ const OPS = new Set([
   "jobs.create", "jobs.current", "jobs.get", "results.save", "results.apply", "results.apply_edited", "results.discard",
   "invites.create", "invites.accept", "invites.revoke_all",
   "members.list", "members.remove", "members.leave", "keys.issue", "data.set",
-  "chapters.status", "chapters.assign",
+  "chapters.status", "chapters.assign", "reads.create", "reads.revoke_all", "reads.info",
 ]);
 
 function corsFor(req: Request): Record<string, string> {
@@ -63,6 +63,7 @@ Deno.serve(async (req: Request) => {
   let secret = "";
   if (op === "invites.create") { secret = randomToken("inv_"); data.token_hash = await sha256Hex(secret); }
   if (op === "keys.issue") { secret = randomToken("dj_"); data.key_hash = await sha256Hex(secret); }
+  if (op === "reads.create") { secret = randomToken("rd_"); data.token_hash = await sha256Hex(secret); }
   if (op === "invites.accept") { data.token_hash = await sha256Hex(String(data.token || "")); delete data.token; }
 
   const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" };
@@ -81,6 +82,7 @@ Deno.serve(async (req: Request) => {
   if (secret) {
     if (op === "invites.create") body = { ...(body || {}), token: secret };
     if (op === "keys.issue") body = { ...(body || {}), key: secret };
+    if (op === "reads.create") body = { ...(body || {}), token: secret };
   }
   return reply(200, body);
 });

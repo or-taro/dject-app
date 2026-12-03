@@ -7,14 +7,14 @@
   <title>Dject · 네이버·카카오 웹소설 제작 도구</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="stylesheet" href="./style.css?v=20">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" defer></script>
-  <script src="./coauthor.js?v=19" defer></script>
-  <script src="./app.js?v=19" defer></script>
-  <script src="./writing-launch.js?v=19" defer></script>
-  <script src="./draft-tools.js?v=19" defer></script>
-  <script src="./novel-list-tools.js?v=19" defer></script>
-  <script src="./platform-tools.js?v=19" defer></script>
+  <script src="./coauthor.js?v=20" defer></script>
+  <script src="./app.js?v=20" defer></script>
+  <script src="./writing-launch.js?v=20" defer></script>
+  <script src="./draft-tools.js?v=20" defer></script>
+  <script src="./novel-list-tools.js?v=20" defer></script>
+  <script src="./platform-tools.js?v=20" defer></script>
 </head>
 <body>
 <header>
@@ -58,6 +58,11 @@
     <div class="row"><button type="button" id="makeInvite" class="primary">초대 링크 만들기</button><button type="button" id="revokeInvites" class="danger">초대 링크 모두 취소</button></div>
     <div id="shareLinkRow" class="share-link" hidden><input id="shareLink" readonly aria-label="초대 링크"><button type="button" id="copyInvite">복사</button></div>
   </section>
+  <h3>읽기 공유</h3>
+  <p class="muted">링크를 받은 사람은 로그인 없이 작성된 회차를 처음부터 읽을 수 있습니다. 수정은 할 수 없고, 설정·기획 메모는 보이지 않습니다.</p>
+  <div class="row"><button type="button" id="makeReadLink" class="primary">읽기 링크 만들기</button><button type="button" id="revokeReadLinks" class="danger">읽기 링크 모두 끄기</button></div>
+  <div id="readLinkRow" class="share-link" hidden><input id="readLink" readonly aria-label="읽기 링크"><button type="button" id="copyReadLink">복사</button></div>
+  <p id="readInfo" class="muted"></p>
   <button type="button" id="shareLeave" class="danger" hidden>이 작품에서 나가기</button>
 </form></dialog>
 

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f7f4ee">
+<title>읽기 · Dject</title>
+<link rel="icon" href="./icon-192.png">
+<style>
+:root{--bg:#f7f4ee;--paper:#fffdf9;--ink:#2a2723;--muted:#8a8278;--line:#e6dfd3;--accent:#253c43;--size:18px}
+html[data-theme=dark]{--bg:#16181a;--paper:#1d2023;--ink:#e6e2da;--muted:#9a958c;--line:#2e3236;--accent:#9fc3cc}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif KR","Nanum Myeongjo","AppleMyungjo",serif;-webkit-text-size-adjust:100%}
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:10px 14px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.bar .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem}
+.bar button{font:inherit;font-size:.85rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 11px;cursor:pointer}
+.progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);z-index:6;width:0}
+main{max-width:680px;margin:0 auto;padding:28px 20px 90px}
+.cover{text-align:center;padding:36px 0 24px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.cover h1{font-size:1.9rem;margin:0 0 10px;letter-spacing:-.01em}
+.cover .genre{font-family:system-ui,sans-serif;font-size:.8rem;color:var(--muted);letter-spacing:.08em}
+.cover .logline{font-size:1.05rem;margin:14px 0 0}
+.cover .intro{color:var(--muted);line-height:1.8;margin:12px 0 0;white-space:pre-wrap;text-align:left}
+.toc{font-family:system-ui,sans-serif;margin:0 0 32px}
+.toc h2{font-size:.85rem;color:var(--muted);letter-spacing:.08em;margin:0 0 8px}
+.toc ol{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.toc a{display:flex;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.toc a span:first-child{color:var(--muted);min-width:3.2em}
+article{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:30px 24px;margin:0 0 26px}
+article h2{font-size:1.25rem;margin:0 0 22px;line-height:1.5}
+article h2 small{display:block;font-family:system-ui,sans-serif;font-size:.75rem;color:var(--muted);letter-spacing:.08em;margin-bottom:4px}
+.body{font-size:var(--size);line-height:1.95;word-break:keep-all;overflow-wrap:anywhere}
+.body p{margin:0 0 1em}
+.body .gap{text-align:center;color:var(--muted);margin:1.6em 0}
+.nav{display:flex;justify-content:space-between;gap:10px;font-family:system-ui,sans-serif;margin-top:22px}
+.nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
+.msg{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);padding:80px 10px;line-height:1.8}
+footer{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);font-size:.8rem;padding:10px 0 40px}
+@media (max-width:480px){article{padding:24px 18px;border-radius:0;border-left:0;border-right:0;margin:0 -20px 18px}}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="bar"><span class="t" id="barTitle">불러오는 중…</span><button id="fontDown" aria-label="글자 작게">가−</button><button id="fontUp" aria-label="글자 크게">가+</button><button id="theme" aria-label="밝기 바꾸기">◐</button><button id="save" hidden>저장</button></div>
+<main id="main"><div class="msg">불러오는 중…</div></main>
+<footer>Dject로 쓴 작품 · 이 페이지는 링크를 받은 사람만 볼 수 있습니다</footer>
+<script>
+'use strict';
+(()=>{
+  const API='https://slimqungpcrpwojpaoyd.supabase.co/functions/v1/dject-read';
+  const $=id=>document.getElementById(id);
+  const t=new URLSearchParams(location.search).get('t')||'';
+  const PREF='dject.reader.v1';
+  let pref={size:18,theme:'light'};try{pref={...pref,...JSON.parse(localStorage.getItem(PREF)||'{}')};}catch{}
+  const applyPref=()=>{document.documentElement.style.setProperty('--size',pref.size+'px');document.documentElement.dataset.theme=pref.theme;try{localStorage.setItem(PREF,JSON.stringify(pref));}catch{}};
+  applyPref();
+  $('fontDown').onclick=()=>{pref.size=Math.max(14,pref.size-1);applyPref();};
+  $('fontUp').onclick=()=>{pref.size=Math.min(26,pref.size+1);applyPref();};
+  $('theme').onclick=()=>{pref.theme=pref.theme==='dark'?'light':'dark';applyPref();};
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const paras=body=>String(body||'').replace(/\r/g,'').split(/\n\s*\n|\n/).map(p=>p.trim()).filter(Boolean)
+    .map(p=>/^(\*{3,}|-{3,}|#{3,}|◇+|◆+)$/.test(p)?'<p class="gap">＊ ＊ ＊</p>':`<p>${esc(p)}</p>`).join('');
+  const chTitle=c=>{const tt=String(c.title||'').trim();return tt&&!/^\d+\s*화/.test(tt)?`${c.number}화 · ${tt}`:(tt||`${c.number}화`);};
+  function fail(msg){$('main').innerHTML=`<div class="msg">${msg}</div>`;$('barTitle').textContent='Dject';}
+  if(!/^rd_[A-Za-z0-9_-]{40,60}$/.test(t))return fail('링크가 올바르지 않습니다.<br>받으신 주소를 다시 확인해 주세요.');
+  fetch(`${API}?t=${encodeURIComponent(t)}`).then(r=>r.ok?r.json():Promise.reject(r.status)).then(d=>{
+    document.title=`${d.title} · 읽기`;$('barTitle').textContent=d.title;
+    const chs=d.chapters||[];
+    let html=`<section class="cover">${d.genre?`<div class="genre">${esc(d.genre)}</div>`:''}<h1>${esc(d.title)}</h1>${d.logline?`<p class="logline">${esc(d.logline)}</p>`:''}${d.intro?`<p class="intro">${esc(d.intro)}</p>`:''}</section>`;
+    if(!chs.length){html+='<div class="msg">아직 공개할 회차가 없습니다.</div>';$('main').innerHTML=html;return;}
+    html+=`<nav class="toc"><h2>목차 · ${chs.length}화</h2><ol>${chs.map(c=>`<li><a href="#c${c.number}"><span>${c.number}화</span><span>${esc(String(c.title||'').replace(/^\d+\s*화\.?\s*/,'')||'')}</span></a></li>`).join('')}</ol></nav>`;
+    html+=chs.map((c,i)=>`<article id="c${c.number}"><h2><small>${c.number}화</small>${esc(String(c.title||'').replace(/^\d+\s*화\.?\s*/,'')||`${c.number}화`)}</h2><div class="body">${paras(c.body)}</div><div class="nav">${i>0?`<a href="#c${chs[i-1].number}">← ${chs[i-1].number}화</a>`:'<span></span>'}<a href="#top" onclick="scrollTo({top:0});return false">목차</a>${i<chs.length-1?`<a href="#c${chs[i+1].number}">${chs[i+1].number}화 →</a>`:'<span></span>'}</div></article>`).join('');
+    $('main').innerHTML=html;
+    const save=$('save');save.hidden=false;save.onclick=()=>{
+      const txt=`${d.title}\n${d.logline?'\n'+d.logline+'\n':''}\n`+chs.map(c=>`\n\n${chTitle(c)}\n\n${String(c.body||'').trim()}`).join('');
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));a.download=`${d.title}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    };
+    const key=`dject.reader.pos.${t.slice(-10)}`;
+    try{const y=+localStorage.getItem(key);if(y>200&&!location.hash)scrollTo({top:y});}catch{}
+    let tick=0;addEventListener('scroll',()=>{const h=document.documentElement;$('progress').style.width=(h.scrollTop/Math.max(1,h.scrollHeight-h.clientHeight)*100)+'%';
+      if(Date.now()-tick>800){tick=Date.now();try{localStorage.setItem(key,String(Math.round(h.scrollTop)));}catch{}}},{passive:true});
+  }).catch(()=>fail('이 읽기 링크는 꺼졌거나 사용할 수 없습니다.<br>작품을 공유한 분께 새 링크를 받아 주세요.'));
+})();
+</script>
+</body>
+</html>

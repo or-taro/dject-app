@@ -206,12 +206,49 @@ JSON 구조: ${schema}${key?NOTE_KEY(key):''}`;
     }
     if(!rows.length&&me?.admin){const li=document.createElement('li');li.textContent='관리자 보기: 이 작품에 등록된 참여자가 없습니다.';box.append(li);}
   }
+  const READ_CACHE=id=>`dject.v1.readlink.${id}`;
+  const readUrl=token=>`${location.origin}${location.pathname.replace(/[^/]*$/,'')}read.html?t=${encodeURIComponent(token)}`;
+  async function readLinkFor(create){
+    let link='';try{link=localStorage.getItem(READ_CACHE(novel.id))||'';}catch{}
+    if(link||!create)return link;
+    const r=await rawCall('reads.create',{novel_id:novel.id});link=readUrl(r.token);
+    try{localStorage.setItem(READ_CACHE(novel.id),link);}catch{}
+    return link;
+  }
+  async function renderReadInfo(){
+    const info=el('readInfo');if(!info||!novel)return;
+    try{const r=await rawCall('reads.info',{novel_id:novel.id});info.textContent=r.active?`켜진 읽기 링크 ${r.active}개 · 지금까지 ${r.views}번 열림`:'켜진 읽기 링크가 없습니다.';
+      if(!r.active){try{localStorage.removeItem(READ_CACHE(novel.id));}catch{}}}catch{info.textContent='';}
+    const mine=await readLinkFor(false);if(mine){el('readLink').value=mine;el('readLinkRow').hidden=false;}else el('readLinkRow').hidden=true;
+    el('revokeReadLinks').hidden=!(window.djectRole==='owner'||window.djectRole==='admin');
+  }
+  function setupRead(){
+    el('makeReadLink')?.addEventListener('click',async()=>{
+      try{try{localStorage.removeItem(READ_CACHE(novel.id));}catch{}const link=await readLinkFor(true);el('readLink').value=link;el('readLinkRow').hidden=false;
+        try{await navigator.clipboard.writeText(link);note('읽기 링크를 복사했습니다. 링크를 받은 사람은 로그인 없이 읽을 수 있습니다.');}catch{el('readLink').select();}
+        renderReadInfo();}catch(e){note(e.message);}
+    });
+    el('copyReadLink')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(el('readLink').value);note('복사했습니다.');}catch{el('readLink').select();}});
+    el('revokeReadLinks')?.addEventListener('click',async()=>{
+      if(!(await ask('지금까지 만든 읽기 링크를 모두 끌까요? 링크를 받은 사람은 더 이상 읽을 수 없습니다.')))return;
+      try{await rawCall('reads.revoke_all',{novel_id:novel.id});try{localStorage.removeItem(READ_CACHE(novel.id));}catch{}note('읽기 링크를 모두 껐습니다.');renderReadInfo();}catch(e){note(e.message);}
+    });
+    const head=document.querySelector('.dashboard-heading');
+    if(head&&!el('openReader')){const b=document.createElement('button');b.type='button';b.id='openReader';b.textContent='전체 읽기';head.append(b);}
+    el('openReader')?.addEventListener('click',()=>run(async()=>{
+      await flush();const w=window.open('about:blank','_blank');
+      try{const link=await readLinkFor(true);if(w)w.location.href=link;else location.href=link;}catch(e){if(w)w.close();note(e.message);}
+    }));
+  }
+  window.addEventListener('DOMContentLoaded',()=>setupRead());
+
   function setupShare(){
     const head=document.querySelector('.dashboard-heading');
     if(head&&!el('openShare')){const b=document.createElement('button');b.type='button';b.id='openShare';b.className='primary-outline';b.textContent='같이 쓰기';head.append(b);}
     el('openShare')?.addEventListener('click',async()=>{
       if(!novel)return;el('shareLink').value='';el('shareLinkRow').hidden=true;el('shareDialog').showModal();
       try{await renderMembers();}catch(e){el('shareMembers').textContent=e.message;}
+      el('readLinkRow').hidden=true;renderReadInfo();
     });
     el('closeShare')?.addEventListener('click',()=>el('shareDialog').close());
     el('makeInvite')?.addEventListener('click',async()=>{

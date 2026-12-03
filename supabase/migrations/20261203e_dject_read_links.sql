@@ -1,0 +1,4 @@
+-- 읽기 전용 공유 링크: dject_read_links + dject_read(p_token_hash) (Supabase 마이그레이션 dject_read_links로 적용)
+-- 열쇠(rd_...)는 서버 함수 dject-app이 만들고 해시만 저장한다. dject-read 입구가 로그인 없이 읽기만 허용.
+-- 공개 범위: 작품 제목·장르·로그라인·작품 소개, 본문이 있는 회차의 번호·제목·본문. 기획 메모·인물 설정·분석 결과는 보내지 않는다.
+-- dject_app op: reads.create {novel_id} (참여자), reads.revoke_all {novel_id} (작품 주인·관리자), reads.info {novel_id}
