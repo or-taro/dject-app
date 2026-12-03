@@ -1,7 +1,8 @@
 'use strict';
 (() => {
   const el=id=>document.getElementById(id);
-  for(const name of ['style_guide','speech_guide'])if(!fields.includes(name))fields.push(name);
+  for(const name of ['style_guide','speech_guide','story_notes'])if(!fields.includes(name))fields.push(name);
+  for(const name of ['style_guide','speech_guide','story_notes'])el(name)?.addEventListener('input',()=>changed('novel'));
   let latestResult=null;
   let refreshing=false;
   let currentHasResponse=false;

@@ -84,11 +84,11 @@
   // ── 작업 열쇠: GPT로 보내는 요청문에 붙인다 ──
   let lastTarget='write';
   const DATA_KEYS=['ai_concept_suggestion','platform_analysis','platform_comparison','ai_revision_suggestion','latest_chapter_review','debut_package','prelaunch_check','latest_result_proofread'];
-  const FIELDS=[['target_platform','목표 플랫폼'],['debut_goal','도전 방식'],['genre','주 장르'],['secondary_genres','보조 장르'],['project_status','작품 상태'],['idea','아이디어'],['logline','한 줄 로그라인'],['work_intro','작품 소개'],['differentiation','핵심 차별점'],['characters','등장인물'],['speech_guide','인물별 말투·호칭'],['world','세계관·배경'],['summary','전체 시놉시스·현재 줄거리'],['long_term_plot','장기 연재 방향'],['early_episode_plan','초반 회차 구성'],['mood','분위기'],['pov','시점'],['pace','전개 속도'],['length','한 화 분량'],['style_guide','문체·표기 기준'],['extra','추가 요청']];
+  const FIELDS=[['target_platform','목표 플랫폼'],['debut_goal','도전 방식'],['genre','주 장르'],['secondary_genres','보조 장르'],['project_status','작품 상태'],['idea','아이디어'],['logline','한 줄 로그라인'],['work_intro','작품 소개'],['differentiation','핵심 차별점'],['characters','등장인물'],['speech_guide','인물별 말투·호칭'],['world','세계관·배경'],['summary','전체 시놉시스·현재 줄거리'],['long_term_plot','장기 연재 방향'],['early_episode_plan','초반 회차 구성'],['mood','분위기'],['pov','시점'],['pace','전개 속도'],['length','한 화 분량'],['style_guide','문체·표기 기준'],['extra','추가 요청'],['story_notes','연재 노트(원고에서 확정된 사실)']];
   const VALUE_LABEL={kakao:'카카오페이지',naver:'네이버',undecided:'미정',debut:'정식 데뷔',serial:'자유연재',contest:'공모전',planning:'기획 중',writing:'집필 중',preparing:'연재·투고 준비'};
-  function materialText(){
+  function materialText(skip=[]){
     const d=novel?.data||{};const out=[`작품 제목: ${novel.title}`];
-    for(const [k,label] of FIELDS){const v=String(d[k]??'').trim();if(v)out.push(`${label}: ${VALUE_LABEL[v]||v}`);}
+    for(const [k,label] of FIELDS){if(skip.includes(k))continue;const v=String(d[k]??'').trim();if(v)out.push(`${label}: ${VALUE_LABEL[v]||v}`);}
     return out.join('\n');
   }
   async function chapterBodies(limit){
@@ -126,13 +126,20 @@
     const head='이 요청에는 필요한 자료가 모두 들어 있다. 디젝트·Supabase 같은 저장 도구나 외부 연결을 찾지 말고, 연결이 없다는 이유로 멈추지 말고 바로 작업한다. 저장은 작가가 결과를 복사해 디젝트에 직접 붙여 넣는다.';
 
     if(kind==='write'){
-      let prev='';
-      const p=(chapters||[]).find(c=>c.number===chapter.number-1);
-      if(p){try{const pc=await rawCall('chapters.get',{id:p.id});if(pc.body)prev=pc.body.slice(-4000);}catch{}}
-      const before=(chapters||[]).filter(c=>c.number<chapter.number).sort((x,y)=>x.number-y.number).slice(-30);
+      const get=async c=>{try{return await rawCall('chapters.get',{id:c.id});}catch{return null;}};
+      const before=(chapters||[]).filter(c=>c.number<chapter.number).sort((x,y)=>x.number-y.number);
+      const p1=before[before.length-1],p2=before[before.length-2];
+      const full1=p1?await get(p1):null,full2=p2?await get(p2):null;
+      const clean=b=>String(b||'').replace(/===\s*DJECT[^=]*===/g,'').trim();
+      const body1=clean(full1?.body),body2=clean(full2?.body);
+      const prevText=[
+        body2?`■ ${full2.number}화 ${full2.title||''} (끝부분)\n…${body2.slice(-2000)}`:'',
+        body1?`■ ${full1.number}화 ${full1.title||''} (전체)\n${body1.length>14000?'…'+body1.slice(-14000):body1}`:''
+      ].filter(Boolean).join('\n\n');
       const sumLines=[];
-      for(const c of before){let sm='';try{sm=String((await rawCall('chapters.get',{id:c.id})).summary||'').trim();}catch{}sumLines.push(`${c.number}화 ${c.title||''}${sm?`: ${sm.replace(/\s*\n\s*/g,' ')}`:''}`);}
+      for(const c of before.slice(-40)){const f=c===p1?full1:c===p2?full2:await get(c);const sm=String(f?.summary||'').trim();sumLines.push(`${c.number}화 ${c.title||''}${sm?`: ${sm.replace(/\s*\n\s*/g,' ')}`:''}`);}
       const summaries=sumLines.join('\n');
+      const notes=String(novel.data?.story_notes||'').trim();
       return `디젝트 웹소설 ${chapter.number}화 집필 요청
 
 ${head}
@@ -142,28 +149,36 @@ ${window.DjectLaunch?.commonRules||''}
 ${window.DjectLaunch?.strategyFor?.(platform)||''}
 
 [작품 자료]
-${materialText()}
+${materialText(['story_notes'])}
+
+[연재 노트 — 지금까지 원고에서 확정된 사실. 이번 화는 이것과 어긋나면 안 된다]
+${notes||'(아직 없음: 아래 앞 회차 요약과 본문을 보고 이번 출력의 연재 노트를 처음부터 만든다)'}
 
 [이번 회차]
 ${chapter.number}화 ${chapter.title||'(제목 미정)'}
 이번 회차 목표: ${chapter.goal||'(따로 없음: 작품 자료와 앞 회차 흐름에 맞춰 다음 사건을 진행)'}
 ${summaries?`앞선 회차 요약:\n${summaries}`:'첫 회차입니다.'}
 
-[앞 회차 끝부분]
-${prev||'(없음)'}
+[바로 앞 회차 본문]
+${prevText||'(없음)'}
 
 작업 순서:
-1) 작품 자료와 앞 회차 흐름을 확인한다.
-2) 이번 회차를 한 화 분량에 맞춰 끝까지 쓴다.
-3) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 인물별 말투·호칭, 시점을 한 번 더 교정한다.
-4) 아래 형식 그대로 출력한다. 형식 앞뒤 설명은 한 줄 이내로 한다.
+1) 연재 노트, 앞선 회차 요약, 바로 앞 회차 본문을 읽고 이번 화가 시작되는 시점의 상황(날짜·시간, 장소, 인물 위치와 몸 상태, 돈·소지품, 호칭, 직전 장면)을 정리한다.
+2) 이번 회차를 한 화 분량에 맞춰 끝까지 쓴다. 직전 화의 마지막 장면에서 자연스럽게 이어 간다.
+3) 설정 점검: 완성한 본문을 연재 노트·앞 회차와 대조해 어긋난 곳을 고친다. 특히 ① 이미 일어난 일을 처음인 것처럼 다시 쓰지 않았는지 ② 이미 건넨·맡긴·쓴 물건과 돈 ③ 호칭과 존댓말 ④ 부상 위치·몸 상태 ⑤ 날짜·시간 순서 ⑥ 인물이 아는 정보와 모르는 정보 ⑦ 노트의 '미정' 항목을 임의로 확정하지 않았는지.
+4) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 시점을 한 번 더 교정한다.
+5) 아래 형식 그대로 출력한다. 형식 앞뒤 설명은 한 줄 이내로 한다.
 
+===DJECT 점검===
+(3단계에서 확인하고 고친 점을 3줄 이내로. 없으면 "어긋난 곳 없음")
 ===DJECT 제목===
 (회차 제목)
 ===DJECT 본문===
 (본문 전체)
 ===DJECT 요약===
 (이번 화에서 일어난 일과 인물 관계 변화를 3줄 이내로. 다음 회차를 쓸 때 앞 내용으로 쓰인다)
+===DJECT 노트===
+(위 연재 노트에 이번 화 내용을 반영한 '전체' 새 연재 노트. 기존 항목은 지우지 말고 바뀐 사실만 고치고 새 사실을 더한다. 시간 흐름, 인물별 현재 위치·상태, 돈·소지품, 호칭, 남은 약속·떡밥, 미정 설정, 다음 화로 이어질 것을 항목별로 짧게)
 ===DJECT 끝===${key?NOTE_KEY(key):''}`;
     }
 
@@ -327,19 +342,24 @@ paths:
   // ── ChatGPT 결과 붙여넣기 (GPT에 저장 도구가 없을 때) ──
   const TARGET_LABEL={write:'이번 회차 새 글',plan_fill:'기획 초안 (빈 칸만 채우기)',ai_concept_suggestion:'콘셉트 정리',platform_analysis:'플랫폼 적합성 분석',platform_comparison:'플랫폼 비교 분석',ai_revision_suggestion:'추천 수정안',latest_chapter_review:'이번 화 점검',debut_package:'데뷔 준비 자료',prelaunch_check:'연재 시작 전 점검',latest_result_proofread:'새 글 오타·말투 점검'};
   const SUMMARY_KEY=jobId=>`dject.v1.summary.${jobId}`;
+  const NOTES_KEY=jobId=>`dject.v1.notes.${jobId}`;
   const AWAIT_KEY='dject.v1.awaitPaste';
   function markAwaiting(target){try{sessionStorage.setItem(AWAIT_KEY,JSON.stringify({target,novel:novel?.id,chapter:chapter?.id,at:Date.now()}));}catch{}}
   function awaiting(){try{const a=JSON.parse(sessionStorage.getItem(AWAIT_KEY)||'null');if(a&&Date.now()-a.at<6*3600e3&&a.novel===novel?.id)return a;}catch{}return null;}
   function clearAwaiting(){try{sessionStorage.removeItem(AWAIT_KEY);}catch{}}
-  const END=String.raw`(?:\n\s*===\s*DJECT (?:요약|끝)\s*===|$)`;
+  const END=String.raw`(?:\n\s*===\s*DJECT (?:요약|노트|점검|끝)\s*===|$)`;
   function parseWrite(text){
     const t=text.replace(/\r/g,'');
-    const sm=/===\s*DJECT 요약\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT 끝\s*===|$)/.exec(t);
+    const sm=/===\s*DJECT 요약\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT (?:노트|점검|끝)\s*===|$)/.exec(t);
     const summary=sm?sm[1].trim().slice(0,1500):'';
+    const nt=/===\s*DJECT 노트\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT (?:요약|점검|끝)\s*===|$)/.exec(t);
+    const notes=nt?nt[1].trim().slice(0,30000):'';
+    const ck=/===\s*DJECT 점검\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT [^=]+===|$)/.exec(t);
+    const check=ck?ck[1].trim().slice(0,600):'';
     const m=new RegExp(String.raw`===\s*DJECT 제목\s*===\s*\n([\s\S]*?)\n\s*===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
-    if(m)return {title:m[1].trim(),body:m[2].trim(),summary};
+    if(m)return {title:m[1].trim(),body:m[2].trim(),summary,notes,check};
     const b=new RegExp(String.raw`===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
-    return {title:'',body:(b?b[1]:t).trim(),summary};
+    return {title:'',body:(b?b[1]:t).trim(),summary,notes,check};
   }
   function parseJson(text){
     const m=/```(?:json)?\s*([\s\S]*?)```/.exec(text);const raw=(m?m[1]:text).trim();
@@ -366,7 +386,8 @@ paths:
       const w=parseWrite(text);if(!w.body)throw Error('본문을 찾지 못했습니다.');
       await rawCall('results.save',{id:cur.job.id,title:w.title||chapter.title||`${chapter.number}화`,body:w.body});
       if(w.summary){try{localStorage.setItem(SUMMARY_KEY(cur.job.id),w.summary);}catch{}}
-      clearAwaiting();note('새 글을 저장했습니다. 읽어 보고 승인하면 본문에 반영됩니다.');
+      if(w.notes&&w.notes.length>40){try{localStorage.setItem(NOTES_KEY(cur.job.id),w.notes);}catch{}}
+      clearAwaiting();note(`새 글을 저장했습니다. 읽어 보고 승인하면 본문에 반영됩니다.${w.check?` 설정 점검: ${w.check.replace(/\s*\n\s*/g,' / ')}`:''}`);
       if(typeof checkJob==='function')await checkJob(true).catch(()=>{});
       el('showLatestResult')?.click();refreshStatus();
     }else if(target==='plan_fill'){
@@ -541,9 +562,27 @@ ${materialText()}
       if(sm){
         try{const c=res.chapter;const saved=await rawCall('chapters.save',{id:c.id,version:c.version,title:c.title,goal:c.goal,body:c.body,summary:sm});res.chapter=saved;localStorage.removeItem(SUMMARY_KEY(data.id));}catch{}
       }
+      let nt=null;try{nt=localStorage.getItem(NOTES_KEY(data.id));}catch{}
+      if(nt)await saveStoryNotes(nt,data.id);
       setTimeout(refreshStatus,300);
     }
     return res;
+  }
+
+  // 승인한 새 글의 연재 노트를 작품 자료에 저장한다 (다른 칸은 그대로, 버전 충돌 시 최신본에 합친다)
+  async function saveStoryNotes(text,jobId){
+    try{
+      if(typeof flush==='function')await flush().catch(()=>{});
+      for(let i=0;i<2;i++){
+        const latest=(await rawCall('novels.get',{id:novel.id})).novel;
+        try{
+          const saved=await rawCall('novels.save',{id:latest.id,version:latest.version,title:latest.title,data:{...latest.data,story_notes:text}});
+          novel=saved;const n=el('story_notes');if(n&&document.activeElement!==n)n.value=text;
+          localStorage.removeItem(NOTES_KEY(jobId));note('연재 노트도 이번 화 내용으로 갱신했습니다.');return true;
+        }catch(e){if(e.status!==409)throw e;}
+      }
+    }catch(e){console.warn('story_notes',e);note('연재 노트를 자동으로 저장하지 못했습니다. 다음 승인 때 다시 시도합니다.');}
+    return false;
   }
 
   window.DjectAuth={ready,call,withTaskKey,me:()=>me,actionSchema:ACTION_SCHEMA,gptInstructions:GPT_INSTRUCTIONS,jobUrl:JOB_URL};

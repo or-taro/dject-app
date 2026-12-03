@@ -7,14 +7,14 @@
   <title>Dject · 네이버·카카오 웹소설 제작 도구</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=20">
+  <link rel="stylesheet" href="./style.css?v=21">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" defer></script>
-  <script src="./coauthor.js?v=20" defer></script>
-  <script src="./app.js?v=20" defer></script>
-  <script src="./writing-launch.js?v=20" defer></script>
-  <script src="./draft-tools.js?v=20" defer></script>
-  <script src="./novel-list-tools.js?v=20" defer></script>
-  <script src="./platform-tools.js?v=20" defer></script>
+  <script src="./coauthor.js?v=21" defer></script>
+  <script src="./app.js?v=21" defer></script>
+  <script src="./writing-launch.js?v=21" defer></script>
+  <script src="./draft-tools.js?v=21" defer></script>
+  <script src="./novel-list-tools.js?v=21" defer></script>
+  <script src="./platform-tools.js?v=21" defer></script>
 </head>
 <body>
 <header>
@@ -193,7 +193,7 @@
 
       <section class="flow-card" id="worldSection"><div class="flow-head"><span class="step-badge">3</span><div><h2>세계관</h2><p>시대, 장소, 능력과 규칙 등 작품이 움직이는 기준을 정합니다.</p></div></div><label for="world">세계관·배경</label><textarea id="world" rows="8" maxlength="20000" placeholder="시대, 장소, 규칙, 능력, 금기 등을 적어두세요."></textarea></section>
 
-      <section class="flow-card" id="plotSection"><div class="flow-head"><span class="step-badge">4</span><div><h2>전체 플롯</h2><p>현재 줄거리와 장기 연재 방향, 초반 회차 계획을 나눠 관리합니다.</p></div></div><label for="summary">전체 시놉시스·현재 줄거리</label><textarea id="summary" rows="8" maxlength="30000" placeholder="작품의 시작부터 주요 전환점과 결말 방향을 정리하세요."></textarea><label for="long_term_plot">장기 연재 방향</label><textarea id="long_term_plot" rows="6" maxlength="20000" placeholder="중장기 갈등, 성장, 관계 변화, 확장 방향"></textarea><label for="early_episode_plan">초반 10~20화 구성</label><textarea id="early_episode_plan" rows="8" maxlength="20000" placeholder="초반 회차별 핵심 사건과 후킹을 정리하세요."></textarea></section>
+      <section class="flow-card" id="plotSection"><div class="flow-head"><span class="step-badge">4</span><div><h2>전체 플롯</h2><p>현재 줄거리와 장기 연재 방향, 초반 회차 계획을 나눠 관리합니다.</p></div></div><label for="summary">전체 시놉시스·현재 줄거리</label><textarea id="summary" rows="8" maxlength="30000" placeholder="작품의 시작부터 주요 전환점과 결말 방향을 정리하세요."></textarea><label for="long_term_plot">장기 연재 방향</label><textarea id="long_term_plot" rows="6" maxlength="20000" placeholder="중장기 갈등, 성장, 관계 변화, 확장 방향"></textarea><label for="early_episode_plan">초반 10~20화 구성</label><textarea id="early_episode_plan" rows="8" maxlength="20000" placeholder="초반 회차별 핵심 사건과 후킹을 정리하세요."></textarea><label for="story_notes">연재 노트 <small class="hint">지금까지 원고에서 확정된 사실 · 새 글을 승인하면 자동으로 갱신됩니다</small></label><textarea id="story_notes" rows="10" maxlength="30000" placeholder="시간 흐름, 인물의 현재 위치·상태, 돈·소지품, 호칭, 남은 약속·떡밥, 아직 정하지 않은 설정. 비어 있으면 다음 집필 때 ChatGPT가 앞 회차를 보고 처음 만들어 줍니다."></textarea></section>
 
       <section class="flow-card chapter" id="chapterSection"><div class="flow-head"><span class="step-badge">5</span><div><h2>회차 구성</h2><p>이번 화에서 실제로 일어날 사건과 끝맺음을 정합니다.</p></div></div><div class="chapter-toolbar"><label for="chapterSelect">현재 회차<select id="chapterSelect"></select></label><button id="nextChapter">다음 화 설계</button></div><label for="chapterTitle">회차 제목</label><input id="chapterTitle" maxlength="200" placeholder="예: 프롤로그"><label for="goal">이번 회차 목표</label><textarea id="goal" rows="5" maxlength="10000" placeholder="이번 화에서 반드시 일어날 사건, 감정 변화, 보상, 끝맺음을 적어보세요."></textarea><div class="next-step"><span>회차 설계가 끝났다면</span><button type="button" class="primary" data-jump="gptSection">본문 집필로 이동 →</button></div></section>
 
