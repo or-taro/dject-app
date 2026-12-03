@@ -83,38 +83,102 @@
   // ── 작업 열쇠: GPT로 보내는 요청문에 붙인다 ──
   let lastTarget='write';
   const DATA_KEYS=['ai_concept_suggestion','platform_analysis','platform_comparison','ai_revision_suggestion','latest_chapter_review','debut_package','prelaunch_check','latest_result_proofread'];
+  const FIELDS=[['target_platform','목표 플랫폼'],['debut_goal','도전 방식'],['genre','주 장르'],['secondary_genres','보조 장르'],['project_status','작품 상태'],['idea','아이디어'],['logline','한 줄 로그라인'],['work_intro','작품 소개'],['differentiation','핵심 차별점'],['characters','등장인물'],['speech_guide','인물별 말투·호칭'],['world','세계관·배경'],['summary','전체 시놉시스·현재 줄거리'],['long_term_plot','장기 연재 방향'],['early_episode_plan','초반 회차 구성'],['mood','분위기'],['pov','시점'],['pace','전개 속도'],['length','한 화 분량'],['style_guide','문체·표기 기준'],['extra','추가 요청']];
+  const VALUE_LABEL={kakao:'카카오페이지',naver:'네이버',undecided:'미정',debut:'정식 데뷔',serial:'자유연재',contest:'공모전',planning:'기획 중',writing:'집필 중',preparing:'연재·투고 준비'};
+  function materialText(){
+    const d=novel?.data||{};const out=[`작품 제목: ${novel.title}`];
+    for(const [k,label] of FIELDS){const v=String(d[k]??'').trim();if(v)out.push(`${label}: ${VALUE_LABEL[v]||v}`);}
+    return out.join('\n');
+  }
+  async function chapterBodies(limit){
+    let total=0;const parts=[];
+    for(const c of (chapters||[]).slice().sort((a,b)=>a.number-b.number)){
+      let full=c.id===chapter?.id?chapter:null;
+      if(!full){try{full=await rawCall('chapters.get',{id:c.id});}catch{continue;}}
+      const body=String(full.body||'');if(!body.trim()&&!full.goal)continue;
+      const room=Math.max(0,limit-total);const cut=body.length>room?body.slice(0,room)+'\n…(분량이 많아 이하 생략)':body;total+=Math.min(body.length,room);
+      parts.push(`■ ${full.number}화 ${full.title||''}\n이번 회차 목표: ${full.goal||'(없음)'}\n${cut||'(본문 없음)'}`);
+    }
+    return parts.join('\n\n')||'(작성된 회차 없음)';
+  }
+  function longestBraces(text){
+    let best='';for(let i=0;i<text.length;i++){if(text[i]!=='{')continue;let depth=0;for(let j=i;j<text.length;j++){if(text[j]==='{')depth++;else if(text[j]==='}'){depth--;if(!depth){const seg=text.slice(i,j+1);if(seg.length>best.length)best=seg;i=j;break;}}}}
+    return best;
+  }
+  const NOTE_KEY=key=>`\n\n(참고: 이 대화에 djectTask Action이 연결돼 있을 때만 작업 열쇠 ${key}로 바로 저장해도 된다. 연결이 없으면 이 줄은 무시한다.)`;
+
   async function withTaskKey(text){
     if(!novel?.id)return text;
     let issue=null,kind='';
     const job=/작업 ID:\s*([0-9a-f-]{36})/.exec(text);
-    if(job){issue={novel_id:novel.id,job_id:job[1]};kind='write';}
+    if(job&&/현재 회차를 집필/.test(text)){issue={novel_id:novel.id,job_id:job[1]};kind='write';}
     else{
       const k=/결과 저장 키:\s*([a-z_]+)/.exec(text)||/data\.(latest_result_proofread|latest_chapter_review)\b/.exec(text);
       if(k&&DATA_KEYS.includes(k[1])){issue={novel_id:novel.id,data_key:k[1]};kind='data';}
     }
     if(!issue)return text;
     lastTarget=kind==='write'?'write':issue.data_key;
-    let r={key:'(발급 실패)'};
-    try{r=await rawCall('keys.issue',issue);}catch(e){note(e.message);}
-    const step3=kind==='write'
-      ?'3) 본문을 완성하고 교정한 뒤 djectTask {op:"result.save", key, title, body}로 저장한다. 기존 본문은 바뀌지 않고 디젝트의 \'새 글 확인\'으로 들어간다.'
-      :`3) 결과 JSON 객체를 djectTask {op:"data.save", key, value:{...}}로 저장한다. 저장 위치(${issue.data_key})는 열쇠에 정해져 있다.`;
-    return `[디젝트 작업 열쇠]
-작업 열쇠: ${r.key}
-(이 작업 하나에만 쓸 수 있고 24시간 뒤 만료됩니다)
+    let key='';
+    try{key=(await rawCall('keys.issue',issue)).key||'';}catch{}
+    const platform=novel.data?.target_platform||'undecided';
+    const head='이 요청에는 필요한 자료가 모두 들어 있다. 디젝트·Supabase 같은 저장 도구나 외부 연결을 찾지 말고, 연결이 없다는 이유로 멈추지 말고 바로 작업한다. 저장은 작가가 결과를 복사해 디젝트에 직접 붙여 넣는다.';
 
-저장 방법 — 가장 먼저 확인한다:
-이 GPT에 djectTask Action이 있으면 아래 순서만 따르고, 요청문 뒤쪽의 dject Action·Supabase 저장 규칙(A/B/C)은 무시한다.
-1) djectTask {op:"task.get", key}로 작품 설정, 회차 목록, 이번 작업 내용을 읽는다.
-2) 앞 회차 원고가 필요하면 djectTask {op:"chapter.get", key, number}로 읽는다. next_offset이 있으면 offset을 넣어 이어서 읽는다.
-${step3}
-4) 응답의 saved가 true일 때만 완료라고 말한다. 오류가 나면 message를 그대로 알려준다.
-djectTask Action이 없으면 아래의 기존 규칙을 따른다.
-djectTask Action도, 아래의 dject Action·Supabase 저장 도구도 없으면 아래 C) 규칙 대신 이렇게 한다: 작성을 멈추지 말고 완성본을 한 번에 출력한다. 작가가 복사해 디젝트의 '결과 붙여넣기'에 넣는다.
-${kind==='write'?'- 형식: 첫 줄 ===DJECT 제목===, 다음 줄 회차 제목, 그다음 줄 ===DJECT 본문===, 본문 전체, 마지막 줄 ===DJECT 끝===':'- 형식: 요청문이 정한 JSON 구조를 ```json 코드 블록 하나로만 출력한다.'}
+    if(kind==='write'){
+      let prev='';
+      const p=(chapters||[]).find(c=>c.number===chapter.number-1);
+      if(p){try{const pc=await rawCall('chapters.get',{id:p.id});if(pc.body)prev=pc.body.slice(-4000);}catch{}}
+      const summaries=(chapters||[]).filter(c=>c.number<chapter.number).map(c=>`${c.number}화 ${c.title||''}`).join(', ');
+      return `디젝트 웹소설 ${chapter.number}화 집필 요청
 
-────────
-${text}`;
+${head}
+
+${window.DjectLaunch?.commonRules||''}
+
+${window.DjectLaunch?.strategyFor?.(platform)||''}
+
+[작품 자료]
+${materialText()}
+
+[이번 회차]
+${chapter.number}화 ${chapter.title||'(제목 미정)'}
+이번 회차 목표: ${chapter.goal||'(따로 없음: 작품 자료와 앞 회차 흐름에 맞춰 다음 사건을 진행)'}
+${summaries?`앞선 회차: ${summaries}`:'첫 회차입니다.'}
+
+[앞 회차 끝부분]
+${prev||'(없음)'}
+
+작업 순서:
+1) 작품 자료와 앞 회차 흐름을 확인한다.
+2) 이번 회차를 한 화 분량에 맞춰 끝까지 쓴다.
+3) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 인물별 말투·호칭, 시점을 한 번 더 교정한다.
+4) 아래 형식 그대로 출력한다. 형식 앞뒤 설명은 한 줄 이내로 한다.
+
+===DJECT 제목===
+(회차 제목)
+===DJECT 본문===
+(본문 전체)
+===DJECT 끝===${key?NOTE_KEY(key):''}`;
+    }
+
+    // 분석·점검 요청: 저장 도구 관련 줄을 빼고, 자료와 JSON 출력 형식을 붙인다
+    const lines=text.split('\n');
+    const removed=lines.filter(l=>/Action|Supabase|SELECT|UPDATE|RPC|dispatch|owner_id|public\.|저장 도구|저장 규칙|결과 저장 키|작품 ID:|확인할 작품 version|회차 ID:|집필 작업 ID:|실제 저장/.test(l));
+    const kept=lines.filter(l=>!removed.includes(l)).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+    const schemaLine=/저장할 JSON 구조:\s*(.+)/.exec(text);
+    const schema=(schemaLine&&schemaLine[1].trim())||longestBraces(removed.join('\n'))||'{...}';
+    const needsBodies=!/점검할 편집본 시작/.test(text);
+    return `${kept}
+
+${head}
+
+[작품 자료]
+${materialText()}
+${needsBodies?`
+[작성된 회차]
+${await chapterBodies(60000)}
+`:''}
+출력 형식: 결과를 아래 JSON 구조 그대로 \`\`\`json 코드 블록 하나로 출력한다. 블록 앞 설명은 한두 줄 이내로 한다.
+JSON 구조: ${schema}${key?NOTE_KEY(key):''}`;
   }
 
   // ── 같이 쓰기(초대·참여자) ──
