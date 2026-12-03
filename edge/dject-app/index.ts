@@ -6,6 +6,7 @@ const OPS = new Set([
   "jobs.create", "jobs.current", "jobs.get", "results.save", "results.apply", "results.apply_edited", "results.discard",
   "invites.create", "invites.accept", "invites.revoke_all",
   "members.list", "members.remove", "members.leave", "keys.issue", "data.set",
+  "chapters.status", "chapters.assign",
 ]);
 
 function corsFor(req: Request): Record<string, string> {

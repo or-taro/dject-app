@@ -7,19 +7,19 @@
   <title>Dject · 네이버·카카오 웹소설 제작 도구</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=18">
+  <link rel="stylesheet" href="./style.css?v=19">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" defer></script>
-  <script src="./coauthor.js?v=18" defer></script>
-  <script src="./app.js?v=18" defer></script>
-  <script src="./writing-launch.js?v=18" defer></script>
-  <script src="./draft-tools.js?v=18" defer></script>
-  <script src="./novel-list-tools.js?v=18" defer></script>
-  <script src="./platform-tools.js?v=18" defer></script>
+  <script src="./coauthor.js?v=19" defer></script>
+  <script src="./app.js?v=19" defer></script>
+  <script src="./writing-launch.js?v=19" defer></script>
+  <script src="./draft-tools.js?v=19" defer></script>
+  <script src="./novel-list-tools.js?v=19" defer></script>
+  <script src="./platform-tools.js?v=19" defer></script>
 </head>
 <body>
 <header>
   <a class="brand" href="./">Dject<span>네이버·카카오 웹소설 제작 도구</span></a>
-  <div class="header-actions"><button id="openGptManager" type="button">집필 연결</button><span id="mode" hidden>GitHub Pages</span><span id="userChip" class="user-chip" hidden><span id="userName"></span><button id="logoutButton" type="button">로그아웃</button></span></div>
+  <div class="header-actions"><button id="openGptManager" type="button" hidden>집필 연결</button><span id="mode" hidden>GitHub Pages</span><span id="userChip" class="user-chip" hidden><button id="userAvatar" type="button" class="user-avatar" aria-label="내 계정"><span id="userInitial"></span></button><span id="userMenu" class="user-menu" hidden><strong id="userName"></strong><small id="userEmail"></small><button id="logoutButton" type="button">로그아웃</button></span></span></div>
 </header>
 
 <dialog id="gptDialog" class="gpt-dialog"><form method="dialog" class="gpt-manager">
@@ -81,6 +81,7 @@
   <div class="row"><div><p class="eyebrow">PASTE</p><h2>ChatGPT 결과 붙여넣기</h2></div><button type="button" id="closePaste">닫기</button></div>
   <p class="muted">ChatGPT가 디젝트에 바로 저장하지 못했을 때, 답변 전체를 복사해 여기에 붙여 넣으세요. 기존 본문은 바뀌지 않고, 확인한 뒤에 반영됩니다.</p>
   <label for="pasteTarget">어디에 저장할까요?<select id="pasteTarget"></select></label>
+  <button type="button" id="pasteFromClipboard">복사한 내용 가져오기</button>
   <textarea id="pasteText" rows="12" maxlength="200000" placeholder="ChatGPT 답변을 그대로 붙여 넣으세요."></textarea>
   <p id="pasteError" class="login-error" role="alert"></p>
   <button type="button" id="savePaste" class="primary">저장</button>
@@ -140,6 +141,7 @@
   </form>
 </dialog>
 
+<div id="pasteBanner" class="paste-banner" hidden role="status"><span id="pasteBannerText">ChatGPT에서 새 글을 복사해 오셨나요?</span><button type="button" id="pasteBannerSave" class="primary">바로 저장</button><button type="button" id="pasteBannerClose" aria-label="닫기">✕</button></div>
 <main>
   <section class="home-hero" id="homeHero">
     <p class="eyebrow">NAVER · KAKAO</p>

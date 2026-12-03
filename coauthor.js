@@ -56,6 +56,7 @@
   function renderUser(){
     const chip=el('userChip');if(!chip||!me)return;chip.hidden=false;
     el('userName').textContent=me.admin?`${me.name} · 전체 관리`:me.name;
+    const ini=el('userInitial');if(ini)ini.textContent=(me.name||'?').trim().charAt(0).toUpperCase();const em=el('userEmail');if(em)em.textContent=me.email;
     const h=document.querySelector('#homeSection .section-title h2');if(h)h.textContent=me.admin?'모든 작품':'내 작품';
   }
 
@@ -118,6 +119,7 @@
     }
     if(!issue)return text;
     lastTarget=kind==='write'?'write':issue.data_key;
+    markAwaiting(lastTarget);
     let key='';
     try{key=(await rawCall('keys.issue',issue)).key||'';}catch{}
     const platform=novel.data?.target_platform||'undecided';
@@ -127,7 +129,10 @@
       let prev='';
       const p=(chapters||[]).find(c=>c.number===chapter.number-1);
       if(p){try{const pc=await rawCall('chapters.get',{id:p.id});if(pc.body)prev=pc.body.slice(-4000);}catch{}}
-      const summaries=(chapters||[]).filter(c=>c.number<chapter.number).map(c=>`${c.number}화 ${c.title||''}`).join(', ');
+      const before=(chapters||[]).filter(c=>c.number<chapter.number).sort((x,y)=>x.number-y.number).slice(-30);
+      const sumLines=[];
+      for(const c of before){let sm='';try{sm=String((await rawCall('chapters.get',{id:c.id})).summary||'').trim();}catch{}sumLines.push(`${c.number}화 ${c.title||''}${sm?`: ${sm.replace(/\s*\n\s*/g,' ')}`:''}`);}
+      const summaries=sumLines.join('\n');
       return `디젝트 웹소설 ${chapter.number}화 집필 요청
 
 ${head}
@@ -142,7 +147,7 @@ ${materialText()}
 [이번 회차]
 ${chapter.number}화 ${chapter.title||'(제목 미정)'}
 이번 회차 목표: ${chapter.goal||'(따로 없음: 작품 자료와 앞 회차 흐름에 맞춰 다음 사건을 진행)'}
-${summaries?`앞선 회차: ${summaries}`:'첫 회차입니다.'}
+${summaries?`앞선 회차 요약:\n${summaries}`:'첫 회차입니다.'}
 
 [앞 회차 끝부분]
 ${prev||'(없음)'}
@@ -157,6 +162,8 @@ ${prev||'(없음)'}
 (회차 제목)
 ===DJECT 본문===
 (본문 전체)
+===DJECT 요약===
+(이번 화에서 일어난 일과 인물 관계 변화를 3줄 이내로. 다음 회차를 쓸 때 앞 내용으로 쓰인다)
 ===DJECT 끝===${key?NOTE_KEY(key):''}`;
     }
 
@@ -281,53 +288,226 @@ paths:
   }
 
   // ── ChatGPT 결과 붙여넣기 (GPT에 저장 도구가 없을 때) ──
-  const TARGET_LABEL={write:'이번 회차 새 글',ai_concept_suggestion:'콘셉트 정리',platform_analysis:'플랫폼 적합성 분석',platform_comparison:'플랫폼 비교 분석',ai_revision_suggestion:'추천 수정안',latest_chapter_review:'이번 화 점검',debut_package:'데뷔 준비 자료',prelaunch_check:'연재 시작 전 점검',latest_result_proofread:'새 글 오타·말투 점검'};
+  const TARGET_LABEL={write:'이번 회차 새 글',plan_fill:'기획 초안 (빈 칸만 채우기)',ai_concept_suggestion:'콘셉트 정리',platform_analysis:'플랫폼 적합성 분석',platform_comparison:'플랫폼 비교 분석',ai_revision_suggestion:'추천 수정안',latest_chapter_review:'이번 화 점검',debut_package:'데뷔 준비 자료',prelaunch_check:'연재 시작 전 점검',latest_result_proofread:'새 글 오타·말투 점검'};
+  const SUMMARY_KEY=jobId=>`dject.v1.summary.${jobId}`;
+  const AWAIT_KEY='dject.v1.awaitPaste';
+  function markAwaiting(target){try{sessionStorage.setItem(AWAIT_KEY,JSON.stringify({target,novel:novel?.id,chapter:chapter?.id,at:Date.now()}));}catch{}}
+  function awaiting(){try{const a=JSON.parse(sessionStorage.getItem(AWAIT_KEY)||'null');if(a&&Date.now()-a.at<6*3600e3&&a.novel===novel?.id)return a;}catch{}return null;}
+  function clearAwaiting(){try{sessionStorage.removeItem(AWAIT_KEY);}catch{}}
+  const END=String.raw`(?:\n\s*===\s*DJECT (?:요약|끝)\s*===|$)`;
   function parseWrite(text){
     const t=text.replace(/\r/g,'');
-    const m=/===\s*DJECT 제목\s*===\s*\n([\s\S]*?)\n\s*===\s*DJECT 본문\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT 끝\s*===|$)/.exec(t);
-    if(m)return {title:m[1].trim(),body:m[2].trim()};
-    const b=/===\s*DJECT 본문\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT 끝\s*===|$)/.exec(t);
-    return {title:'',body:(b?b[1]:t).trim()};
+    const sm=/===\s*DJECT 요약\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT 끝\s*===|$)/.exec(t);
+    const summary=sm?sm[1].trim().slice(0,1500):'';
+    const m=new RegExp(String.raw`===\s*DJECT 제목\s*===\s*\n([\s\S]*?)\n\s*===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
+    if(m)return {title:m[1].trim(),body:m[2].trim(),summary};
+    const b=new RegExp(String.raw`===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
+    return {title:'',body:(b?b[1]:t).trim(),summary};
   }
   function parseJson(text){
     const m=/```(?:json)?\s*([\s\S]*?)```/.exec(text);const raw=(m?m[1]:text).trim();
     const start=raw.indexOf('{'),end=raw.lastIndexOf('}');if(start<0||end<start)throw Error('JSON 결과를 찾지 못했습니다. ChatGPT가 출력한 ```json 블록 전체를 붙여 넣어 주세요.');
     const v=JSON.parse(raw.slice(start,end+1));if(!v||typeof v!=='object'||Array.isArray(v))throw Error('JSON 객체({ … })가 아닙니다.');return v;
   }
+  const PLAN_FIELDS=['logline','work_intro','differentiation','characters','speech_guide','world','summary','long_term_plot','early_episode_plan','style_guide'];
+  function fillPlan(value){
+    let filled=0;
+    for(const f of PLAN_FIELDS){
+      const node=el(f);let v=value[f];if(!node||v==null)continue;
+      if(Array.isArray(v))v=v.join('\n');if(typeof v==='object')v=Object.entries(v).map(([k,x])=>`${k}: ${x}`).join('\n');
+      v=String(v).trim();if(!v||String(node.value||'').trim())continue;
+      node.value=v;node.dispatchEvent(new Event('input',{bubbles:true}));filled++;
+    }
+    return filled;
+  }
+  async function savePasteText(target,text){
+    if(!text.trim())throw Error('붙여 넣은 내용이 없습니다.');
+    if(target==='write'){
+      const cur=await rawCall('jobs.current',{chapter_id:chapter.id,novel_id:novel.id});
+      if(!cur?.job||cur.job.status!=='pending')throw Error('이 회차에 기다리는 집필 요청이 없습니다. 먼저 \'본문 작성\'을 눌러 요청을 만든 뒤 붙여 넣어 주세요.');
+      if(cur.response)throw Error('이 요청에는 이미 새 글이 저장돼 있습니다. \'새 글 확인\'에서 확인해 주세요.');
+      const w=parseWrite(text);if(!w.body)throw Error('본문을 찾지 못했습니다.');
+      await rawCall('results.save',{id:cur.job.id,title:w.title||chapter.title||`${chapter.number}화`,body:w.body});
+      if(w.summary){try{localStorage.setItem(SUMMARY_KEY(cur.job.id),w.summary);}catch{}}
+      clearAwaiting();note('새 글을 저장했습니다. 읽어 보고 승인하면 본문에 반영됩니다.');
+      if(typeof checkJob==='function')await checkJob(true).catch(()=>{});
+      el('showLatestResult')?.click();refreshStatus();
+    }else if(target==='plan_fill'){
+      const n=fillPlan(parseJson(text));clearAwaiting();
+      note(n?`빈 칸 ${n}곳을 채웠습니다. 이미 쓴 칸은 그대로 두었습니다.`:'채울 빈 칸이 없었습니다. 이미 쓴 칸은 바꾸지 않습니다.');
+      el('planSection')?.scrollIntoView({behavior:'smooth',block:'start'});
+    }else{
+      const value=parseJson(text);
+      if(typeof flush==='function')await flush();
+      const saved=await rawCall('data.set',{novel_id:novel.id,data_key:target,value});
+      novel=saved;clearAwaiting();note(`${TARGET_LABEL[target]} 결과를 저장했습니다.`);
+      el('refreshAiResults')?.click();
+    }
+  }
+  function looksLikeResult(text){return /===\s*DJECT 본문\s*===/.test(text)||/```json|^\s*\{[\s\S]*\}\s*$/.test(text);}
   function setupPaste(){
     const row=document.querySelector('#gptSection .action-row');
-    if(row&&!el('openPaste')){const b=document.createElement('button');b.type='button';b.id='openPaste';b.textContent='결과 붙여넣기';row.append(b);}
+    if(row&&!el('openPaste')){const b=document.createElement('button');b.type='button';b.id='openPaste';b.className='primary-outline';b.textContent='결과 붙여넣기';row.insertBefore(b,row.children[1]||null);}
     const prow=document.querySelector('#platformSection .action-row');
     if(prow&&!el('openPaste2')){const b=document.createElement('button');b.type='button';b.id='openPaste2';b.textContent='분석 결과 붙여넣기';prow.append(b);}
     const sel=el('pasteTarget');if(sel&&!sel.options.length)for(const [k,v] of Object.entries(TARGET_LABEL)){const o=document.createElement('option');o.value=k;o.textContent=v;sel.append(o);}
-    const open=target=>{if(!novel)return;sel.value=target||lastTarget;el('pasteText').value='';el('pasteError').textContent='';el('pasteDialog').showModal();el('pasteText').focus();};
+    const open=(target,text='')=>{if(!novel)return;sel.value=target||lastTarget;el('pasteText').value=text;el('pasteError').textContent='';el('pasteDialog').showModal();if(!text)el('pasteText').focus();};
     el('openPaste')?.addEventListener('click',()=>open('write'));
     el('openPaste2')?.addEventListener('click',()=>open(lastTarget==='write'?'platform_analysis':lastTarget));
     el('closePaste')?.addEventListener('click',()=>el('pasteDialog').close());
+    el('pasteFromClipboard')?.addEventListener('click',async()=>{
+      try{const t=await navigator.clipboard.readText();if(!t.trim())throw 0;el('pasteText').value=t;el('pasteError').textContent='';}
+      catch{el('pasteError').textContent='클립보드를 읽지 못했습니다. 아래 칸을 길게 눌러 붙여 넣어 주세요.';}
+    });
     el('savePaste')?.addEventListener('click',async()=>{
-      const text=el('pasteText').value;const target=sel.value;el('pasteError').textContent='';
-      if(!text.trim()){el('pasteError').textContent='붙여 넣은 내용이 없습니다.';return;}
-      try{
-        if(target==='write'){
-          const cur=await rawCall('jobs.current',{chapter_id:chapter.id,novel_id:novel.id});
-          if(!cur?.job||cur.job.status!=='pending')throw Error('이 회차에 기다리는 집필 요청이 없습니다. 먼저 \'본문 작성\'을 눌러 요청을 만든 뒤 붙여 넣어 주세요.');
-          if(cur.response)throw Error('이 요청에는 이미 새 글이 저장돼 있습니다. \'새 글 확인\'에서 확인해 주세요.');
-          const w=parseWrite(text);if(!w.body)throw Error('본문을 찾지 못했습니다.');
-          await rawCall('results.save',{id:cur.job.id,title:w.title||chapter.title||`${chapter.number}화`,body:w.body});
-          el('pasteDialog').close();note('새 글을 저장했습니다. 읽어 보고 승인하면 본문에 반영됩니다.');
-          if(typeof checkJob==='function')await checkJob(true).catch(()=>{});
-          el('showLatestResult')?.click();
-        }else{
-          const value=parseJson(text);
-          if(typeof flush==='function')await flush();
-          const saved=await rawCall('data.set',{novel_id:novel.id,data_key:target,value});
-          novel=saved;el('pasteDialog').close();note(`${TARGET_LABEL[target]} 결과를 저장했습니다.`);
-          el('refreshAiResults')?.click();
-        }
-      }catch(e){el('pasteError').textContent=e.message;}
+      el('pasteError').textContent='';
+      try{await savePasteText(sel.value,el('pasteText').value);el('pasteDialog').close();}catch(e){el('pasteError').textContent=e.message;}
+    });
+    // 1) ChatGPT에서 돌아오면 '바로 저장' 띠를 띄운다 (버튼을 눌러야 클립보드를 읽는다)
+    const banner=el('pasteBanner');
+    const showBanner=()=>{if(!banner||!novel)return;const a=awaiting();if(!a)return;if(a.target==='write'&&a.chapter!==chapter?.id)return;
+      el('pasteBannerText').textContent=a.target==='write'?'ChatGPT에서 새 글을 복사해 오셨나요?':`ChatGPT에서 ${TARGET_LABEL[a.target]||'결과'}를 복사해 오셨나요?`;banner.hidden=false;banner.dataset.target=a.target;};
+    window.addEventListener('focus',()=>setTimeout(showBanner,300));
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(showBanner,300);});
+    el('pasteBannerClose')?.addEventListener('click',()=>{banner.hidden=true;clearAwaiting();});
+    el('pasteBannerSave')?.addEventListener('click',async()=>{
+      const target=banner.dataset.target||'write';banner.hidden=true;
+      let t='';try{t=await navigator.clipboard.readText();}catch{}
+      if(!t||!looksLikeResult(t)){open(target,t);if(!t)el('pasteError').textContent='클립보드를 읽지 못했습니다. 아래 칸에 붙여 넣어 주세요.';return;}
+      try{await savePasteText(target,t);}catch(e){open(target,t);el('pasteError').textContent=e.message;}
     });
   }
   window.addEventListener('DOMContentLoaded',()=>setupPaste());
 
-  window.DjectAuth={ready,call:async(op,data)=>{await ready;return rawCall(op,data);},withTaskKey,me:()=>me,actionSchema:ACTION_SCHEMA,gptInstructions:GPT_INSTRUCTIONS,jobUrl:JOB_URL};
+  // ── 5) 기획 초안 받기 ──
+  function planPrompt(){
+    const d=novel?.data||{};const v=id=>String(el(id)?.value??d[id]??'').trim();
+    const platform=v('target_platform')||'undecided';
+    return `디젝트 웹소설 기획 초안 요청
+
+이 요청에는 필요한 자료가 모두 들어 있다. 저장 도구를 찾지 말고 바로 작업한다. 결과는 작가가 복사해 디젝트에 붙여 넣는다.
+
+${window.DjectLaunch?.commonRules||''}
+
+${window.DjectLaunch?.strategyFor?.(platform)||''}
+
+[지금까지 정한 것]
+${materialText()}
+
+위 아이디어와 설정을 바탕으로, 아직 비어 있는 기획을 채울 초안을 만든다. 이미 정해진 내용과 모순되지 않게 하고, 특정 기존 작품을 모방하지 않는다.
+
+출력 형식: 아래 JSON 구조 그대로 \`\`\`json 코드 블록 하나로 출력한다. 각 값은 한국어 문자열이다.
+{"logline":"한 문장 로그라인","work_intro":"작품 소개 3~5문장","differentiation":"핵심 차별점","characters":"주인공과 주요 인물: 이름, 나이, 목표, 결핍, 관계","speech_guide":"인물별·상대별 존댓말/반말과 호칭","world":"시대·장소·규칙","summary":"전체 시놉시스","long_term_plot":"장기 연재 방향","early_episode_plan":"1~10화 회차별 핵심 사건과 끝맺음","style_guide":"문체·표기 기준"}`;
+  }
+  window.addEventListener('DOMContentLoaded',()=>{
+    const row=document.querySelector('#planSection .action-row');
+    if(row&&!el('planDraft')){const b=document.createElement('button');b.type='button';b.id='planDraft';b.textContent='기획 초안 받기';row.prepend(b);}
+    el('planDraft')?.addEventListener('click',()=>run(async()=>{
+      await flush();lastTarget='plan_fill';markAwaiting('plan_fill');
+      await window.DjectLaunch.openRequest(planPrompt(),'기획 초안 요청을 준비했습니다. ChatGPT로 이동합니다. 답변을 복사해 오면 빈 칸만 채웁니다.');
+    }));
+  });
+
+  // ── 3) 회차 담당·집필 상태 ──
+  let statusRows=[],memberRows=[];
+  async function refreshStatus(){
+    if(!novel?.id)return;
+    try{[statusRows,memberRows]=await Promise.all([rawCall('chapters.status',{novel_id:novel.id}),rawCall('members.list',{novel_id:novel.id})]);}catch{return;}
+    decorateChapters();renderAssign();
+  }
+  function statusText(r){
+    if(!r)return '';
+    if(r.job_status==='pending'&&!r.has_response)return `${r.writer_name?`${r.writer_name} 님 `:''}집필 중`;
+    if((r.job_status==='ready'||r.job_status==='conflict')&&r.has_response)return '새 글 도착';
+    return '';
+  }
+  function decorateChapters(){
+    const sel=el('chapterSelect');if(!sel)return;
+    for(const o of sel.options){const r=statusRows.find(x=>x.id===o.value);if(!r)continue;
+      const base=`${r.number}화${r.title?' · '+r.title:''}`;const extra=[r.assignee_name?`담당 ${r.assignee_name}`:'',statusText(r)].filter(Boolean).join(' · ');
+      o.textContent=extra?`${base}  (${extra})`:base;}
+  }
+  function renderAssign(){
+    const box=el('chapterAssign');if(!box||!chapter)return;
+    const sel=el('assigneeSelect');const r=statusRows.find(x=>x.id===chapter.id);
+    sel.replaceChildren();const none=document.createElement('option');none.value='';none.textContent='담당 없음';sel.append(none);
+    for(const m of memberRows){const o=document.createElement('option');o.value=m.user_id;o.textContent=m.me?`${m.name} (나)`:m.name;sel.append(o);}
+    sel.value=r?.assignee||'';box.hidden=memberRows.length<2&&!r?.assignee;
+    el('chapterStatus').textContent=statusText(r);
+  }
+  window.addEventListener('DOMContentLoaded',()=>{
+    const bar=document.querySelector('.chapter-toolbar');
+    if(bar&&!el('chapterAssign')){
+      const box=document.createElement('div');box.id='chapterAssign';box.className='chapter-assign';box.hidden=true;
+      box.innerHTML='<label for="assigneeSelect">이 회차 담당<select id="assigneeSelect"></select></label><span id="chapterStatus" class="chapter-status"></span>';
+      bar.after(box);
+      el('assigneeSelect').addEventListener('change',async e=>{try{await rawCall('chapters.assign',{id:chapter.id,assignee:e.target.value});note('회차 담당을 바꿨습니다.');await refreshStatus();}catch(err){note(err.message);}});
+    }
+    const baseRenderChapters=renderChapters;
+    renderChapters=function(...a){baseRenderChapters(...a);decorateChapters();};
+    const baseOpen=openNovel;
+    openNovel=async function(...a){await baseOpen(...a);refreshStatus();updateLength();};
+    setInterval(()=>{if(novel&&!document.hidden)refreshStatus();},60000);
+  });
+
+  // ── 6) 분량 막대 ──
+  function targetRange(){
+    const t=String(el('length')?.value||'').replace(/,/g,'');const m=/(\d+)\s*~\s*(\d+)\s*자/.exec(t);return m?[+m[1],+m[2]]:null;
+  }
+  function updateLength(){
+    const bar=el('lengthBar');if(!bar)return;const rg=targetRange();const n=Array.from(el('body')?.value||'').length;
+    if(!rg){bar.hidden=true;return;}bar.hidden=false;
+    const pct=Math.min(100,Math.round(n/rg[1]*100));el('lengthFill').style.width=pct+'%';
+    el('lengthFill').className=n<rg[0]?'under':n>rg[1]*1.15?'over':'ok';
+    el('lengthText').textContent=`${n.toLocaleString()}자 / 목표 ${rg[0].toLocaleString()}~${rg[1].toLocaleString()}자${n<rg[0]?` · ${(rg[0]-n).toLocaleString()}자 더`:n>rg[1]?' · 목표보다 김':' · 적당함'}`;
+  }
+  window.addEventListener('DOMContentLoaded',()=>{
+    const count=el('count');
+    if(count&&!el('lengthBar')){const b=document.createElement('div');b.id='lengthBar';b.className='length-bar';b.hidden=true;b.innerHTML='<div class="length-track"><div id="lengthFill"></div></div><span id="lengthText"></span>';el('writingSection')?.querySelector('.writing-tools')?.before(b);}
+    el('body')?.addEventListener('input',updateLength);el('length')?.addEventListener('change',updateLength);
+    const baseRender=renderChapter;renderChapter=function(...a){baseRender(...a);updateLength();};
+  });
+
+  // ── 4) 위쪽 메뉴 ──
+  window.addEventListener('DOMContentLoaded',()=>{
+    el('userAvatar')?.addEventListener('click',e=>{e.stopPropagation();const m=el('userMenu');m.hidden=!m.hidden;});
+    document.addEventListener('click',()=>{const m=el('userMenu');if(m)m.hidden=true;});
+  });
+
+  // ── 요청 보낸 뒤 '바로 저장' 띠, 승인할 때 요약 저장, 설정 동시 수정 합치기 ──
+  async function call(op,data){
+    await ready;
+    if(op==='novels.save'){
+      const base=novel;
+      try{return await rawCall(op,data);}
+      catch(e){
+        if(e.status!==409||!base)throw e;
+        const latest=(await rawCall('novels.get',{id:data.id})).novel;
+        const merged={...latest.data};const conflicts=[];
+        for(const [k,v] of Object.entries(data.data||{})){
+          const mine=JSON.stringify(v),was=JSON.stringify(base.data?.[k]),theirs=JSON.stringify(latest.data?.[k]);
+          if(mine===was)continue;
+          if(theirs!==was&&theirs!==mine)conflicts.push(k);
+          merged[k]=v;
+        }
+        const title=data.title!==base.title?data.title:latest.title;
+        const saved=await rawCall(op,{id:data.id,version:latest.version,title,data:merged});
+        note(conflicts.length?`다른 작가가 같은 칸(${conflicts.length}곳)을 함께 고쳐서 내 입력으로 저장했습니다.`:'다른 작가가 고친 내용과 합쳐서 저장했습니다.');
+        setTimeout(()=>{for(const [k,v] of Object.entries(merged)){const n=el(k);if(n&&typeof v==='string'&&n.value!==v&&document.activeElement!==n)n.value=v;}},0);
+        return saved;
+      }
+    }
+    const res=await rawCall(op,data);
+    if(op==='jobs.create')markAwaiting('write');
+    if((op==='results.apply'||op==='results.apply_edited')&&res?.chapter){
+      let sm=null;try{sm=localStorage.getItem(SUMMARY_KEY(data.id));}catch{}
+      if(sm){
+        try{const c=res.chapter;const saved=await rawCall('chapters.save',{id:c.id,version:c.version,title:c.title,goal:c.goal,body:c.body,summary:sm});res.chapter=saved;localStorage.removeItem(SUMMARY_KEY(data.id));}catch{}
+      }
+      setTimeout(refreshStatus,300);
+    }
+    return res;
+  }
+
+  window.DjectAuth={ready,call,withTaskKey,me:()=>me,actionSchema:ACTION_SCHEMA,gptInstructions:GPT_INSTRUCTIONS,jobUrl:JOB_URL};
 })();
