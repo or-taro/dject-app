@@ -87,6 +87,8 @@
       const title=document.createElement('div');title.className='novel-card-title';title.textContent=row.title;
       const status=document.createElement('span');status.className='novel-card-status';status.textContent=STATUS_LABEL[data.project_status]||'기획 중';
       head.append(title,status);
+      const roleText=row.role==='writer'?'공동 작가로 참여':row.role==='admin'?`관리자 보기${row.owner_name?` · ${row.owner_name} 작품`:''}`:(row.members>1?`같이 쓰는 중 · ${row.members}명`:'');
+      if(roleText){const badge=document.createElement('span');badge.className='novel-card-role';badge.textContent=roleText;head.append(badge);}
 
       const meta=document.createElement('div');meta.className='novel-card-meta';
       for(const text of [PLATFORM_LABEL[data.target_platform]||'플랫폼 미정',genres(data)]){const tag=document.createElement('span');tag.textContent=text;meta.append(tag);}
@@ -101,13 +103,16 @@
       manageBtn.onclick=()=>run(async()=>{await flush();await openNovel(row.id,latest?.id);setTimeout(()=>el('dashboardSection')?.scrollIntoView({behavior:'smooth',block:'start'}),80);});
       const remove=document.createElement('button');remove.type='button';remove.className='novel-delete danger';remove.textContent='삭제';remove.title=`${row.title} 삭제`;remove.setAttribute('aria-label',`${row.title} 작품 삭제`);
       remove.onclick=event=>{event.preventDefault();event.stopPropagation();run(()=>deleteNovelRow(row));};
-      actions.append(continueBtn,manageBtn,remove);
+      actions.append(continueBtn,manageBtn);if(row.role==='owner')actions.append(remove);
 
       item.append(head,meta,sub,actions);
       container.append(item);
     }
   };
 
+  // 작품 삭제 버튼은 작품을 만든 사람에게만 보인다
+  const baseOpen=openNovel;
+  openNovel=async function(...args){await baseOpen(...args);const d=el('deleteNovel');if(d)d.hidden=window.djectRole!=='owner';};
   const topDelete=el('deleteNovel');
   if(topDelete){
     topDelete.textContent='작품 삭제';

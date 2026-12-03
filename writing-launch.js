@@ -89,7 +89,7 @@ Supabase 경로의 필수 순서:
     try{
       const u=new URL((value||'').trim());
       if(u.protocol!=='https:'||u.hostname!=='chatgpt.com')return null;
-      if(!(u.pathname==='/'||/^\/c\/[^/]+\/?$/.test(u.pathname)))return null;
+      if(!(u.pathname==='/'||/^\/c\/[^/]+\/?$/.test(u.pathname)||/^\/g\/g-[A-Za-z0-9_-]+(\/c\/[^/]+)?\/?$/.test(u.pathname)))return null;
       u.search='';u.hash='';return u;
     }catch{return null;}
   };
@@ -99,16 +99,16 @@ Supabase 경로의 필수 순서:
     try{
       const u=new URL(value.trim());
       if(u.hostname==='chatgpt.com'&&u.pathname.startsWith('/share/'))return '공유 링크(/share/...)는 이어서 대화할 수 없어 집필 연결로 사용할 수 없습니다.';
-      if(u.hostname==='chatgpt.com'&&u.pathname.startsWith('/g/'))return '일반 ChatGPT 대화 주소(/c/...)를 사용하거나 주소를 비워 주세요.';
+      
     }catch{}
-    return '일반 ChatGPT의 https://chatgpt.com/ 또는 https://chatgpt.com/c/... 주소만 사용할 수 있습니다.';
+    return 'https://chatgpt.com/ 주소, 대화 주소(/c/...), 내 GPT 주소(/g/g-...)만 사용할 수 있습니다.';
   };
 
   function migrateOldUrls(){const urls=readUrls();let changed=false;for(const [id,value] of Object.entries(urls)){if(value&&!safeUrl(value)){delete urls[id];changed=true;}}if(changed)writeUrls(urls);}
   function ensureGeneralUi(){
     const manager=document.querySelector('.gpt-manager');const intro=manager?.querySelector(':scope > .muted');
     if(intro)intro.textContent='주소를 비워두면 일반 ChatGPT를 엽니다. 특정 일반 대화를 계속 쓰고 싶을 때만 /c/... 주소를 저장하세요.';
-    const input=el('gptUrl');if(input){const label=document.querySelector('label[for="gptUrl"]');if(label)label.textContent='ChatGPT 대화 주소 (선택)';input.placeholder='https://chatgpt.com/c/...';const hint=el('gptUrlHint');if(hint)hint.textContent='비워두면 일반 ChatGPT 새 대화를 엽니다. /share/... 공유 링크는 사용할 수 없습니다.';}
+    const input=el('gptUrl');if(input){const label=document.querySelector('label[for="gptUrl"]');if(label)label.textContent='내 GPT 주소 (선택)';input.placeholder='https://chatgpt.com/g/g-... 또는 /c/...';const hint=el('gptUrlHint');if(hint)hint.textContent='내 GPT 주소(/g/g-...)를 넣으면 그 GPT가 열립니다. 비워두면 일반 ChatGPT 새 대화를 엽니다.';}
     el('testGptConnection')?.remove();const guide=document.querySelector('.connect-guide');if(guide)guide.hidden=true;
   }
   migrateOldUrls();ensureGeneralUi();
@@ -141,6 +141,7 @@ Supabase 경로의 필수 순서:
   function launchUrl(){const stored=readUrls()[activeId()]||'';if(stored&&!safeUrl(stored))return {error:urlError(stored)};return {url:safeUrl(stored)||DEFAULT_URL};}
   async function openRequest(text,message='요청을 준비했습니다. ChatGPT로 이동합니다.'){
     const target=launchUrl();if(target.error){say(target.error);openGptManager();queueMicrotask(fillUrl);return false;}
+    if(window.DjectAuth?.withTaskKey)text=await window.DjectAuth.withTaskKey(text);
     const copied=await copyLaunchRequest(text);if(!copied){say('요청문 자동 복사가 차단되었습니다. 표시된 요청문을 직접 복사해 주세요.');return false;}
     say(message);window.location.assign(target.url);return true;
   }

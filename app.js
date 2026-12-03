@@ -12,12 +12,9 @@ function ask(message,value=null){return new Promise(resolve=>{
  if(value!==null)$('askInput').focus();
 });}
 
-const EDGE_URL='https://slimqungpcrpwojpaoyd.supabase.co/functions/v1/dject-web';
-const WEB_KEY='dject_web_LuvCa-6QqtuMoiYMmxLZKhrOV_OKr1s7';
 async function request(op,data={}){
- const response=await fetch(EDGE_URL,{method:'POST',headers:{'Content-Type':'application/json','X-Dject-Web-Key':WEB_KEY},body:JSON.stringify({op,data})});
- let result;try{result=await response.json();}catch{throw Error('저장소 응답을 확인하지 못했습니다.');}
- if(!response.ok){const messages={unauthorized:'웹 연결 키가 맞지 않습니다.',invalid_operation:'지원하지 않는 작업입니다.',payload_too_large:'요청이 너무 큽니다.',gateway_not_configured:'저장소 설정이 필요합니다.',upstream_unavailable:'저장소 연결이 지연되고 있습니다.'};const e=Error(messages[result.error]||result.message||result.error||'요청 실패');e.status=response.status;throw e;}return result;
+ if(op==='jobs.current'&&!data.chapter_id&&!data.novel_id){if(!novel)return null;data={...data,chapter_id:chapter?.id||'',novel_id:novel.id};}
+ return window.DjectAuth.call(op,data);
 }
 const api=(op,data={})=>request(op,data);
 const novelInput=()=>({id:novel.id,version:novel.version,title:$('title').value,data:{...novel.data,...Object.fromEntries(fields.map(f=>[f,$(f).value]))}});
@@ -42,7 +39,7 @@ function renderChapters(){const sel=$('chapterSelect');sel.replaceChildren();for
 function renderChapter(c){chapter=c;$('chapterTitle').value=c.title;$('goal').value=c.goal;$('body').value=c.body;$('count').textContent=`${Array.from(c.body).length.toLocaleString()}자 · 공백 포함`;renderChapters();$('review').hidden=true;}
 async function list(){const rows=await api('novels.list');$('novelList').replaceChildren();for(const row of rows){const b=document.createElement('button');b.textContent=row.title;b.classList.toggle('active',novel?.id===row.id);b.onclick=()=>run(async()=>{await flush();await openNovel(row.id);});$('novelList').append(b);}}
 async function openNovel(id,selected){
- const result=await api('novels.get',{id});novel=result.novel;chapters=result.chapters;dirtyN=dirtyC=0;blocked=false;
+ const result=await api('novels.get',{id});window.djectRole=result.my_role||'owner';novel=result.novel;chapters=result.chapters;dirtyN=dirtyC=0;blocked=false;
  $('title').value=novel.title;for(const f of fields){const el=$(f);const v=novel.data[f];if(v)el.value=v;else if(el.tagName==='SELECT')el.selectedIndex=0;else el.value='';}
  renderChapter(await api('chapters.get',{id:(chapters.find(c=>c.id===selected)||chapters[0]).id}));$('editor').hidden=false;$('empty').hidden=true;$('recovery').hidden=true;$('saveState').textContent='저장됨';
  let draft;try{draft=JSON.parse(localStorage.getItem(draftKey())||'null');}catch{}

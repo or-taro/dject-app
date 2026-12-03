@@ -7,17 +7,19 @@
   <title>Dject · 네이버·카카오 웹소설 제작 도구</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=16">
-  <script src="./app.js?v=16" defer></script>
-  <script src="./writing-launch.js?v=16" defer></script>
-  <script src="./draft-tools.js?v=16" defer></script>
-  <script src="./novel-list-tools.js?v=16" defer></script>
-  <script src="./platform-tools.js?v=16" defer></script>
+  <link rel="stylesheet" href="./style.css?v=17">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" defer></script>
+  <script src="./coauthor.js?v=17" defer></script>
+  <script src="./app.js?v=17" defer></script>
+  <script src="./writing-launch.js?v=17" defer></script>
+  <script src="./draft-tools.js?v=17" defer></script>
+  <script src="./novel-list-tools.js?v=17" defer></script>
+  <script src="./platform-tools.js?v=17" defer></script>
 </head>
 <body>
 <header>
   <a class="brand" href="./">Dject<span>네이버·카카오 웹소설 제작 도구</span></a>
-  <div class="header-actions"><button id="openGptManager" type="button">집필 연결</button><span id="mode">GitHub Pages</span></div>
+  <div class="header-actions"><button id="openGptManager" type="button">집필 연결</button><span id="mode" hidden>GitHub Pages</span><span id="userChip" class="user-chip" hidden><span id="userName"></span><button id="logoutButton" type="button">로그아웃</button></span></div>
 </header>
 
 <dialog id="gptDialog" class="gpt-dialog"><form method="dialog" class="gpt-manager">
@@ -32,6 +34,56 @@
     <div id="gptProfileList" class="profile-list"></div>
   </section>
   <section class="connect-guide" hidden><details><summary>고급 연결 설정</summary><div class="stack"><button type="button" id="copyActionSchema">Action 스키마 복사</button><button type="button" id="copyGptInstructions">GPT 지침 복사</button></div><textarea id="actionSchemaText" readonly hidden></textarea><textarea id="gptInstructionsText" readonly hidden></textarea></details></section></div>
+</form></dialog>
+
+<section id="loginGate" class="login-gate" hidden>
+  <div class="login-card">
+    <p class="eyebrow">DJECT</p>
+    <h1>웹소설을 같이 만들어요.</h1>
+    <p>구글 계정으로 로그인하면 내 작품을 만들고, 다른 작가를 초대해 함께 쓸 수 있습니다. 글은 각자 자기 ChatGPT로 작성합니다.</p>
+    <p id="loginInviteNote" class="login-invite" hidden>초대 링크로 들어오셨습니다. 로그인하면 초대받은 작품에 바로 참여합니다.</p>
+    <button id="googleLogin" type="button" class="primary big">구글 계정으로 로그인</button>
+    <p id="loginError" class="login-error" role="alert"></p>
+    <p class="muted">이름과 이메일 주소만 사용합니다. 비밀번호는 디젝트에 저장되지 않습니다.</p>
+  </div>
+</section>
+
+<dialog id="shareDialog" class="share-dialog"><form method="dialog">
+  <div class="row"><div><p class="eyebrow">CO-WRITING</p><h2>같이 쓰기</h2></div><button type="button" id="closeShare">닫기</button></div>
+  <p class="muted">초대받은 작가는 이 작품의 설정과 모든 회차를 보고 쓸 수 있습니다. 다른 작품은 보이지 않습니다.</p>
+  <h3>참여자</h3><ul id="shareMembers" class="share-members"></ul>
+  <section id="shareOwnerArea" hidden>
+    <h3>작가 초대</h3>
+    <p class="muted">링크를 받은 사람이 구글로 로그인하면 이 작품에 참여합니다. 링크는 7일 동안 쓸 수 있습니다.</p>
+    <div class="row"><button type="button" id="makeInvite" class="primary">초대 링크 만들기</button><button type="button" id="revokeInvites" class="danger">초대 링크 모두 취소</button></div>
+    <div id="shareLinkRow" class="share-link" hidden><input id="shareLink" readonly aria-label="초대 링크"><button type="button" id="copyInvite">복사</button></div>
+  </section>
+  <button type="button" id="shareLeave" class="danger" hidden>이 작품에서 나가기</button>
+</form></dialog>
+
+<dialog id="gptGuideDialog" class="share-dialog"><form method="dialog">
+  <div class="row"><div><p class="eyebrow">MY CHATGPT</p><h2>내 ChatGPT로 쓰는 방법</h2></div><button type="button" id="closeGptGuide">닫기</button></div>
+  <p class="muted">각자 자기 ChatGPT 계정으로 씁니다. 무료·유료 요금제 모두 됩니다. 로그인 정보나 키를 넣을 필요가 없습니다.</p>
+  <ol class="guide-steps">
+    <li>디젝트에서 <b>본문 작성</b>을 누르면 요청문이 복사되고 ChatGPT가 열립니다.</li>
+    <li>ChatGPT 새 대화에 요청문을 붙여 넣습니다. ChatGPT가 회차를 써서 <code>===DJECT 본문===</code> 형식으로 출력합니다.</li>
+    <li>답변 전체를 복사해 디젝트의 <b>결과 붙여넣기</b>에 넣고 저장합니다.</li>
+    <li><b>새 글 확인</b>에서 읽고 고친 뒤 <b>본문으로 사용</b>을 누르면 반영됩니다.</li>
+  </ol>
+  <details><summary>이미 만들어 둔 GPT가 있다면 (자동 저장 연결)</summary>
+    <p class="muted">ChatGPT 개인 요금제에서는 새 GPT를 만들 수 없고, 기존 GPT도 2026년 12월 11일 종료 예정으로 안내돼 있습니다. 이미 있는 GPT의 ‘작업’에 아래 설정을 넣으면 그때까지는 붙여넣기 없이 자동 저장됩니다. 인증은 ‘없음’으로 둡니다.</p>
+    <label for="guideInstructions">지침</label><textarea id="guideInstructions" rows="6" readonly></textarea><button type="button" id="copyGuideInstructions">지침 복사</button>
+    <label for="guideSchema">Action 설정</label><textarea id="guideSchema" rows="6" readonly></textarea><button type="button" id="copyGuideSchema">Action 설정 복사</button>
+  </details>
+</form></dialog>
+
+<dialog id="pasteDialog" class="share-dialog"><form method="dialog">
+  <div class="row"><div><p class="eyebrow">PASTE</p><h2>ChatGPT 결과 붙여넣기</h2></div><button type="button" id="closePaste">닫기</button></div>
+  <p class="muted">ChatGPT가 디젝트에 바로 저장하지 못했을 때, 답변 전체를 복사해 여기에 붙여 넣으세요. 기존 본문은 바뀌지 않고, 확인한 뒤에 반영됩니다.</p>
+  <label for="pasteTarget">어디에 저장할까요?<select id="pasteTarget"></select></label>
+  <textarea id="pasteText" rows="12" maxlength="200000" placeholder="ChatGPT 답변을 그대로 붙여 넣으세요."></textarea>
+  <p id="pasteError" class="login-error" role="alert"></p>
+  <button type="button" id="savePaste" class="primary">저장</button>
 </form></dialog>
 
 <dialog id="askDialog"><form id="askForm"><p id="askMessage"></p><input id="askInput" maxlength="200" aria-label="입력"><div class="row"><button type="button" id="askCancel">취소</button><button type="submit" class="primary">확인</button></div></form></dialog>
