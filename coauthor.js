@@ -377,7 +377,7 @@ paths:
     const ck=/===\s*DJECT 점검\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT [^=]+===|$)/.exec(t);
     const check=ck?ck[1].trim().slice(0,600):'';
     const m=new RegExp(String.raw`===\s*DJECT 제목\s*===\s*([\s\S]*?)\s*===\s*DJECT 본문\s*===\s*([\s\S]*?)`+END).exec(t);
-    if(m)return {title:m[1].trim(),body:m[2].trim(),summary,notes,check};
+    if(m)return {title:m[1].trim().replace(/^\d+\s*화\s*[.:·\-]?\s*/,''),body:m[2].trim(),summary,notes,check};
     const b=new RegExp(String.raw`===\s*DJECT 본문\s*===\s*([\s\S]*?)`+END).exec(t);
     return {title:'',body:(b?b[1]:t).trim(),summary,notes,check};
   }
