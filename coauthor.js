@@ -194,7 +194,7 @@ ${prevText||'(없음)'}
 ===DJECT 요약===
 (이번 화에서 일어난 일과 인물 관계 변화를 3줄 이내로. 다음 회차를 쓸 때 앞 내용으로 쓰인다)
 ===DJECT 노트===
-(위 연재 노트에 이번 화 내용을 반영한 '전체' 새 연재 노트. 반드시 공백 포함 6,000자 이내. 회차별 이력을 쌓지 말고 '지금 상태'만 적는다: 시간(현재 며칠째·어디), 돈·소지품 현재 보유량, 인물별 현재 위치·상태·관계 1~2줄, 열린 떡밥과 남은 약속, 미정 설정, 다음 화로 이어질 것. 끝난 일은 한 줄로 합치거나 지우고, 사소한 미확정(운임·배터리 잔량 등)은 적지 않는다. 작가가 확정한 설정과 '미정' 목록은 빠뜨리지 않는다)
+(위 연재 노트에 이번 화 내용을 반영한 '전체' 새 연재 노트. 반드시 공백 포함 6,000자 이내. 회차별 이력을 쌓지 말고 '지금 상태'만 적는다: 시간(현재 며칠째·어디), 돈·소지품 현재 보유량, 인물별 현재 위치·상태·관계 1~2줄, 열린 떡밥과 남은 약속, 미정 설정, 다음 화로 이어질 것. 끝난 일은 한 줄로 합치거나 지우고, 사소한 미확정(운임·배터리 잔량 등)은 적지 않는다. 맨 끝의 '■ 작가 확정(자동 보호)' 칸은 앱이 그대로 다시 붙이므로 출력하지 말고, 그 내용을 다른 칸에 옮겨 적지도 않는다. 새로 생긴 떡밥·미정은 '열린 떡밥' 칸에 적는다)
 ===DJECT 끝===${key?NOTE_KEY(key):''}`;
       if(out.length>24000)note(`집필 요청이 ${out.length.toLocaleString()}자로 깁니다. ChatGPT에서 '너무 길다'고 나오면 연재 노트를 줄여 주세요.`);
       return out;
@@ -625,8 +625,16 @@ ${materialText()}
     return out;
   }
   const norm=x=>x.replace(/[\s.·,()'"‘’“”]/g,'');
+  const MARK='■ 작가 확정(자동 보호)';
   function guardNotes(oldT,newT){
     if(!oldT||!newT)return {text:newT,restored:0,added:[]};
+    // 보호 칸이 있으면: ChatGPT가 쓴 보호 칸은 버리고 작가의 보호 칸을 그대로 다시 붙인다
+    const oi=oldT.indexOf(MARK);
+    if(oi>=0){
+      const ni=newT.indexOf(MARK);
+      const body=(ni>=0?newT.slice(0,ni):newT).trimEnd();
+      return {text:body+'\n\n'+oldT.slice(oi).trim(),restored:ni>=0?0:1,added:[]};
+    }
     let text=newT,restored=0;const added=[];
     const nw=noteSections(newT);
     for(const o of noteSections(oldT)){
@@ -651,7 +659,7 @@ ${materialText()}
           const saved=await rawCall('novels.save',{id:latest.id,version:latest.version,title:latest.title,data:{...latest.data,story_notes:text}});
           novel=saved;const n=el('story_notes');if(n&&document.activeElement!==n)n.value=text;
           localStorage.removeItem(NOTES_KEY(jobId));
-          note('연재 노트도 이번 화 내용으로 갱신했습니다.'+(g.restored?` 새 노트에서 빠진 작가 확정·미정 항목 ${g.restored}개는 되살렸습니다.`:'')+(g.added.length?` 확인 필요: 작가 확정·미정 칸에 새로 들어온 항목 ${g.added.length}개 — ${g.added.slice(0,3).map(x=>x.slice(0,40)).join(' / ')}`:''));return true;
+          note('연재 노트도 이번 화 내용으로 갱신했습니다.'+(g.restored?' 작가 확정 칸은 그대로 지켰습니다.':'')+(g.added.length?` 확인 필요: 작가 확정·미정 칸에 새로 들어온 항목 ${g.added.length}개 — ${g.added.slice(0,3).map(x=>x.slice(0,40)).join(' / ')}`:''));return true;
         }catch(e){if(e.status!==409)throw e;}
       }
     }catch(e){console.warn('story_notes',e);note('연재 노트를 자동으로 저장하지 못했습니다. 다음 승인 때 다시 시도합니다.');}
