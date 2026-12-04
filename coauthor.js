@@ -347,18 +347,18 @@ paths:
   function markAwaiting(target){try{sessionStorage.setItem(AWAIT_KEY,JSON.stringify({target,novel:novel?.id,chapter:chapter?.id,at:Date.now()}));}catch{}}
   function awaiting(){try{const a=JSON.parse(sessionStorage.getItem(AWAIT_KEY)||'null');if(a&&Date.now()-a.at<6*3600e3&&a.novel===novel?.id)return a;}catch{}return null;}
   function clearAwaiting(){try{sessionStorage.removeItem(AWAIT_KEY);}catch{}}
-  const END=String.raw`(?:\n\s*===\s*DJECT (?:요약|노트|점검|끝)\s*===|$)`;
+  const END=String.raw`(?:\s*===\s*DJECT (?:요약|노트|점검|끝)\s*===|$)`;
   function parseWrite(text){
     const t=text.replace(/\r/g,'');
-    const sm=/===\s*DJECT 요약\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT (?:노트|점검|끝)\s*===|$)/.exec(t);
+    const sm=/===\s*DJECT 요약\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT (?:노트|점검|끝)\s*===|$)/.exec(t);
     const summary=sm?sm[1].trim().slice(0,1500):'';
-    const nt=/===\s*DJECT 노트\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT (?:요약|점검|끝)\s*===|$)/.exec(t);
+    const nt=/===\s*DJECT 노트\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT (?:요약|점검|끝)\s*===|$)/.exec(t);
     const notes=nt?nt[1].trim().slice(0,30000):'';
-    const ck=/===\s*DJECT 점검\s*===\s*\n([\s\S]*?)(?:\n\s*===\s*DJECT [^=]+===|$)/.exec(t);
+    const ck=/===\s*DJECT 점검\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT [^=]+===|$)/.exec(t);
     const check=ck?ck[1].trim().slice(0,600):'';
-    const m=new RegExp(String.raw`===\s*DJECT 제목\s*===\s*\n([\s\S]*?)\n\s*===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
+    const m=new RegExp(String.raw`===\s*DJECT 제목\s*===\s*([\s\S]*?)\s*===\s*DJECT 본문\s*===\s*([\s\S]*?)`+END).exec(t);
     if(m)return {title:m[1].trim(),body:m[2].trim(),summary,notes,check};
-    const b=new RegExp(String.raw`===\s*DJECT 본문\s*===\s*\n([\s\S]*?)`+END).exec(t);
+    const b=new RegExp(String.raw`===\s*DJECT 본문\s*===\s*([\s\S]*?)`+END).exec(t);
     return {title:'',body:(b?b[1]:t).trim(),summary,notes,check};
   }
   function parseJson(text){
@@ -436,6 +436,30 @@ paths:
     });
   }
   window.addEventListener('DOMContentLoaded',()=>setupPaste());
+
+  // 본문 칸('직접 쓰기')에 ChatGPT 결과 전체를 붙여 넣어도 제목·본문·요약·연재 노트를 나눠 저장한다
+  let splitting=false;
+  async function splitBodyPaste(){
+    const node=el('body');if(splitting||!node||!chapter||!/===\s*DJECT 본문\s*===/.test(node.value))return;
+    splitting=true;
+    try{
+      const w=parseWrite(node.value);if(!w.body)return;
+      node.value=w.body;node.dispatchEvent(new Event('input',{bubbles:true}));
+      const t=el('chapterTitle');
+      if(t&&w.title&&(!t.value.trim()||/^\s*\d+\s*화\s*$/.test(t.value))){t.value=w.title;t.dispatchEvent(new Event('input',{bubbles:true}));}
+      if(typeof flush==='function')await flush();
+      if(w.summary&&chapter){
+        try{const c=chapter;const saved=await rawCall('chapters.save',{id:c.id,version:c.version,title:c.title,goal:c.goal,body:c.body,summary:w.summary});chapter=saved;chapters=chapters.map(x=>x.id===saved.id?saved:x);}catch(e){console.warn('summary',e);}
+      }
+      let notesSaved=false;if(w.notes&&w.notes.length>40)notesSaved=await saveStoryNotes(w.notes,'paste');
+      note(`붙여 넣은 결과를 나눠 저장했습니다: 본문${w.title?'·제목':''}${w.summary?'·요약':''}${notesSaved?'·연재 노트':''}.`);
+    }finally{splitting=false;}
+  }
+  window.addEventListener('DOMContentLoaded',()=>{
+    const node=el('body');if(!node)return;
+    node.addEventListener('paste',()=>setTimeout(splitBodyPaste,0));
+    node.addEventListener('input',()=>{if(/===\s*DJECT 본문\s*===/.test(node.value))setTimeout(splitBodyPaste,300);});
+  });
 
   // ── 5) 기획 초안 받기 ──
   function planPrompt(){
