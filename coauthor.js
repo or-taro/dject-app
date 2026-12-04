@@ -132,15 +132,31 @@
       const full1=p1?await get(p1):null,full2=p2?await get(p2):null;
       const clean=b=>String(b||'').replace(/===\s*DJECT[^=]*===/g,'').trim();
       const body1=clean(full1?.body),body2=clean(full2?.body);
-      const prevText=[
-        body2?`■ ${full2.number}화 ${full2.title||''} (끝부분)\n…${body2.slice(-2000)}`:'',
-        body1?`■ ${full1.number}화 ${full1.title||''} (전체)\n${body1.length>14000?'…'+body1.slice(-14000):body1}`:''
-      ].filter(Boolean).join('\n\n');
-      const sumLines=[];
-      for(const c of before.slice(-40)){const f=c===p1?full1:c===p2?full2:await get(c);const sm=String(f?.summary||'').trim();sumLines.push(`${c.number}화 ${c.title||''}${sm?`: ${sm.replace(/\s*\n\s*/g,' ')}`:''}`);}
-      const summaries=sumLines.join('\n');
-      const notes=String(novel.data?.story_notes||'').trim();
-      return `디젝트 웹소설 ${chapter.number}화 집필 요청
+      const sumRows=[];
+      for(const c of before.slice(-40)){const f=c===p1?full1:c===p2?full2:await get(c);const sm=String(f?.summary||'').trim().replace(/\s*\n\s*/g,' ');sumRows.push({head:`${c.number}화 ${c.title||''}`.trim(),sm});}
+      let notes=String(novel.data?.story_notes||'').trim();
+      // ChatGPT 입력창 한도를 넘지 않도록 요청문 크기를 맞춘다 (목표 약 2만 자)
+      const BUDGET=20000;
+      let opt={notesCap:7000,fullSums:10,prevCap:7000,tail2:1500};
+      const build=o=>{
+        const n=notes.length>o.notesCap?notes.slice(0,o.notesCap)+'\n…(노트가 길어 뒷부분 생략: 이번 출력의 노트는 아래 기준대로 압축할 것)':notes;
+        const cut=Math.max(0,sumRows.length-o.fullSums);
+        const sums=sumRows.map((r,i)=>i<cut||!r.sm?r.head:`${r.head}: ${r.sm}`).join('\n');
+        const prev=[
+          body2&&o.tail2?`■ ${full2.number}화 ${full2.title||''} (끝부분)\n…${body2.slice(-o.tail2)}`:'',
+          body1?`■ ${full1.number}화 ${full1.title||''} (${body1.length>o.prevCap?'뒷부분':'전체'})\n${body1.length>o.prevCap?'…'+body1.slice(-o.prevCap):body1}`:''
+        ].filter(Boolean).join('\n\n');
+        return {n,sums,prev,size:n.length+sums.length+prev.length};
+      };
+      const fixed=materialText(['story_notes']).length+(window.DjectLaunch?.commonRules||'').length+2600;
+      let parts=build(opt);
+      for(const step of [{tail2:0},{fullSums:6},{prevCap:5000},{notesCap:5000},{fullSums:3},{prevCap:3500},{notesCap:3500}]){
+        if(fixed+parts.size<=BUDGET)break;opt={...opt,...step};parts=build(opt);
+      }
+      const prevText=parts.prev,summaries=parts.sums;notes=parts.n;
+      const rg=(()=>{const t=String(novel.data?.length||'').replace(/,/g,'');const m=/(\d+)\s*~\s*(\d+)\s*자/.exec(t);return m?[+m[1],+m[2]]:null;})();
+      const lenRule=rg?`본문은 반드시 공백 포함 ${rg[0].toLocaleString()}~${rg[1].toLocaleString()}자로 쓴다. 이보다 길어지면 사건을 다음 화로 넘기고, 마지막 장면에서 다음 화가 궁금해지게 끊는다.`:'한 화 분량에 맞춰 쓴다.';
+      const out=`디젝트 웹소설 ${chapter.number}화 집필 요청
 
 ${head}
 
@@ -164,7 +180,7 @@ ${prevText||'(없음)'}
 
 작업 순서:
 1) 연재 노트, 앞선 회차 요약, 바로 앞 회차 본문을 읽고 이번 화가 시작되는 시점의 상황(날짜·시간, 장소, 인물 위치와 몸 상태, 돈·소지품, 호칭, 직전 장면)을 정리한다.
-2) 이번 회차를 한 화 분량에 맞춰 끝까지 쓴다. 직전 화의 마지막 장면에서 자연스럽게 이어 간다.
+2) 이번 회차를 끝까지 쓴다. ${lenRule} 직전 화의 마지막 장면에서 자연스럽게 이어 간다.
 3) 설정 점검: 완성한 본문을 연재 노트·앞 회차와 대조해 어긋난 곳을 고친다. 특히 ① 이미 일어난 일을 처음인 것처럼 다시 쓰지 않았는지 ② 이미 건넨·맡긴·쓴 물건과 돈 ③ 호칭과 존댓말 ④ 부상 위치·몸 상태 ⑤ 날짜·시간 순서 ⑥ 인물이 아는 정보와 모르는 정보 ⑦ 노트의 '미정' 항목을 임의로 확정하지 않았는지.
 4) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 시점을 한 번 더 교정한다.
 5) 아래 형식 그대로 출력한다. 형식 앞뒤 설명은 한 줄 이내로 한다.
@@ -178,8 +194,10 @@ ${prevText||'(없음)'}
 ===DJECT 요약===
 (이번 화에서 일어난 일과 인물 관계 변화를 3줄 이내로. 다음 회차를 쓸 때 앞 내용으로 쓰인다)
 ===DJECT 노트===
-(위 연재 노트에 이번 화 내용을 반영한 '전체' 새 연재 노트. 기존 항목은 지우지 말고 바뀐 사실만 고치고 새 사실을 더한다. 시간 흐름, 인물별 현재 위치·상태, 돈·소지품, 호칭, 남은 약속·떡밥, 미정 설정, 다음 화로 이어질 것을 항목별로 짧게)
+(위 연재 노트에 이번 화 내용을 반영한 '전체' 새 연재 노트. 반드시 공백 포함 6,000자 이내. 회차별 이력을 쌓지 말고 '지금 상태'만 적는다: 시간(현재 며칠째·어디), 돈·소지품 현재 보유량, 인물별 현재 위치·상태·관계 1~2줄, 열린 떡밥과 남은 약속, 미정 설정, 다음 화로 이어질 것. 끝난 일은 한 줄로 합치거나 지우고, 사소한 미확정(운임·배터리 잔량 등)은 적지 않는다. 작가가 확정한 설정과 '미정' 목록은 빠뜨리지 않는다)
 ===DJECT 끝===${key?NOTE_KEY(key):''}`;
+      if(out.length>24000)note(`집필 요청이 ${out.length.toLocaleString()}자로 깁니다. ChatGPT에서 '너무 길다'고 나오면 연재 노트를 줄여 주세요.`);
+      return out;
     }
 
     // 분석·점검 요청: 저장 도구 관련 줄을 빼고, 자료와 JSON 출력 형식을 붙인다
