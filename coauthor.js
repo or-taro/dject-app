@@ -180,9 +180,9 @@ ${prevText||'(없음)'}
 
 작업 순서:
 1) 연재 노트, 앞선 회차 요약, 바로 앞 회차 본문을 읽고 이번 화가 시작되는 시점의 상황(날짜·시간, 장소, 인물 위치와 몸 상태, 돈·소지품, 호칭, 직전 장면)을 정리한다.
-2) 이번 회차를 끝까지 쓴다. ${lenRule} 직전 화의 마지막 장면에서 자연스럽게 이어 간다.
-3) 설정 점검: 완성한 본문을 연재 노트·앞 회차와 대조해 어긋난 곳을 고친다. 특히 ① 이미 일어난 일을 처음인 것처럼 다시 쓰지 않았는지 ② 이미 건넨·맡긴·쓴 물건과 돈 ③ 호칭과 존댓말 ④ 부상 위치·몸 상태 ⑤ 날짜·시간 순서 ⑥ 인물이 아는 정보와 모르는 정보 ⑦ 노트의 '미정' 항목을 임의로 확정하지 않았는지.
-4) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 시점을 한 번 더 교정한다.
+2) 이번 회차를 끝까지 쓴다. ${lenRule} 직전 화의 마지막 장면에서 자연스럽게 이어 간다. 문자·알림을 주고받는 장면만으로 사건을 진행하지 말고 인물이 직접 움직이거나 만나는 장면을 넣는다. 앞 회차에서 반복된 생각(목표 매출·할부금 등)을 매 화 되풀이하지 않고, 직전 몇 화와 같은 방식(새 알림 도착)으로 화를 끝내지 않는다.
+3) 설정 점검: 완성한 본문을 연재 노트·앞 회차와 대조해 어긋난 곳을 고친다. 특히 ① 이미 일어난 일을 처음인 것처럼 다시 쓰지 않았는지 ② 이미 건넨·맡긴·쓴 물건과 돈 ③ 호칭과 존댓말 ④ 부상 위치·몸 상태 ⑤ 날짜·시간 순서 ⑥ 인물이 아는 정보와 모르는 정보 ⑦ 노트의 '미정' 항목을 임의로 확정하지 않았는지 ⑧ 작품 자료(세계관·장기 연재 방향)와 연재 노트의 작가 확정 설정을 바꾸거나, 그와 어긋나는 새 규칙·세력·능력·장치(예: 또 다른 운송 수단, 새로운 호출 방법)를 만들지 않았는지 — 새 떡밥은 기존 열린 떡밥에서 이어 간다 ⑨ '작중 미공개'인 작가 확정 설정을 인물이 이미 아는 것처럼 쓰지 않았는지(인물은 원고에 나온 사실만 안다).
+4) 오타·맞춤법·띄어쓰기, 문체·표기 기준, 시점을 한 번 더 교정한다. 대괄호·별표 앞에 역슬래시(\\)를 붙이지 말고, 시스템 문구는 한 줄에 한 항목씩 쓴다.
 5) 아래 형식 그대로 출력한다. 형식 앞뒤 설명은 한 줄 이내로 한다.
 
 ===DJECT 점검===
@@ -366,8 +366,10 @@ paths:
   function awaiting(){try{const a=JSON.parse(sessionStorage.getItem(AWAIT_KEY)||'null');if(a&&Date.now()-a.at<6*3600e3&&a.novel===novel?.id)return a;}catch{}return null;}
   function clearAwaiting(){try{sessionStorage.removeItem(AWAIT_KEY);}catch{}}
   const END=String.raw`(?:\s*===\s*DJECT (?:요약|노트|점검|끝)\s*===|$)`;
+  // ChatGPT '복사' 버튼이 붙이는 마크다운 이스케이프(\[ \] \* 등)를 지운다
+  const cleanMd=v=>String(v||'').replace(/\\([\[\]*_~#>`.!()+\-])/g,'$1');
   function parseWrite(text){
-    const t=text.replace(/\r/g,'');
+    const t=cleanMd(text.replace(/\r/g,''));
     const sm=/===\s*DJECT 요약\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT (?:노트|점검|끝)\s*===|$)/.exec(t);
     const summary=sm?sm[1].trim().slice(0,1500):'';
     const nt=/===\s*DJECT 노트\s*===\s*([\s\S]*?)(?:\s*===\s*DJECT (?:요약|점검|끝)\s*===|$)/.exec(t);
@@ -601,6 +603,9 @@ ${materialText()}
     if(op==='jobs.create')markAwaiting('write');
     if((op==='results.apply'||op==='results.apply_edited')&&res?.chapter){
       let sm=null;try{sm=localStorage.getItem(SUMMARY_KEY(data.id));}catch{}
+      if(/\\[\[\]*]/.test(res.chapter.body||'')){
+        try{const c=res.chapter;const saved=await rawCall('chapters.save',{id:c.id,version:c.version,title:cleanMd(c.title),goal:c.goal,body:cleanMd(c.body),summary:c.summary});res.chapter=saved;}catch(e){console.warn('clean',e);}
+      }
       if(sm){
         try{const c=res.chapter;const saved=await rawCall('chapters.save',{id:c.id,version:c.version,title:c.title,goal:c.goal,body:c.body,summary:sm});res.chapter=saved;localStorage.removeItem(SUMMARY_KEY(data.id));}catch{}
       }
@@ -612,15 +617,41 @@ ${materialText()}
   }
 
   // 승인한 새 글의 연재 노트를 작품 자료에 저장한다 (다른 칸은 그대로, 버전 충돌 시 최신본에 합친다)
+  // 연재 노트의 작가 확정·미정 칸은 ChatGPT가 지우거나 바꾸지 못하게 지킨다
+  const PROTECT=/세계관|호출 규칙|작가 확정|미정 설정/;
+  function noteSections(t){
+    const out=[];const re=/■\s*([^\n■]*?)(?=\s-\s|\n|$)([\s\S]*?)(?=■|$)/g;let m;
+    while((m=re.exec(t)))out.push({head:m[1].trim(),all:m[0].trim(),items:m[2].split(/(?:^|\n|\s)-\s+/).map(x=>x.trim()).filter(Boolean)});
+    return out;
+  }
+  const norm=x=>x.replace(/[\s.·,()'"‘’“”]/g,'');
+  function guardNotes(oldT,newT){
+    if(!oldT||!newT)return {text:newT,restored:0,added:[]};
+    let text=newT,restored=0;const added=[];
+    const nw=noteSections(newT);
+    for(const o of noteSections(oldT)){
+      if(!PROTECT.test(o.head))continue;
+      const n=nw.find(x=>norm(x.head)===norm(o.head));
+      if(!n){text=text.trimEnd()+'\n\n'+o.all;restored+=o.items.length;continue;}
+      const have=new Set(n.items.map(norm));
+      const miss=o.items.filter(i=>!have.has(norm(i)));
+      const olds=new Set(o.items.map(norm));
+      added.push(...n.items.filter(i=>!olds.has(norm(i))));
+      if(miss.length){text=text.replace(n.all,n.all+' - '+miss.join(' - '));restored+=miss.length;}
+    }
+    return {text,restored,added};
+  }
   async function saveStoryNotes(text,jobId){
     try{
       if(typeof flush==='function')await flush().catch(()=>{});
       for(let i=0;i<2;i++){
         const latest=(await rawCall('novels.get',{id:novel.id})).novel;
         try{
+          const g=guardNotes(latest.data?.story_notes||'',cleanMd(text));text=g.text;
           const saved=await rawCall('novels.save',{id:latest.id,version:latest.version,title:latest.title,data:{...latest.data,story_notes:text}});
           novel=saved;const n=el('story_notes');if(n&&document.activeElement!==n)n.value=text;
-          localStorage.removeItem(NOTES_KEY(jobId));note('연재 노트도 이번 화 내용으로 갱신했습니다.');return true;
+          localStorage.removeItem(NOTES_KEY(jobId));
+          note('연재 노트도 이번 화 내용으로 갱신했습니다.'+(g.restored?` 새 노트에서 빠진 작가 확정·미정 항목 ${g.restored}개는 되살렸습니다.`:'')+(g.added.length?` 확인 필요: 작가 확정·미정 칸에 새로 들어온 항목 ${g.added.length}개 — ${g.added.slice(0,3).map(x=>x.slice(0,40)).join(' / ')}`:''));return true;
         }catch(e){if(e.status!==409)throw e;}
       }
     }catch(e){console.warn('story_notes',e);note('연재 노트를 자동으로 저장하지 못했습니다. 다음 승인 때 다시 시도합니다.');}
