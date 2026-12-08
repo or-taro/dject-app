@@ -1,5 +1,5 @@
-const CACHE='dject-pages-v28';
-const ASSETS=['./','./index.html','./style.css?v=28','./coauthor.js?v=28','./app.js?v=28','./writing-launch.js?v=28','./draft-tools.js?v=28','./novel-list-tools.js?v=28','./platform-tools.js?v=28','./manifest.webmanifest','./icon-192.png'];
+const CACHE='dject-pages-v29';
+const ASSETS=['./','./index.html','./style.css?v=29','./coauthor.js?v=29','./app.js?v=29','./writing-launch.js?v=29','./draft-tools.js?v=29','./novel-list-tools.js?v=29','./platform-tools.js?v=29','./settings-book.js?v=29','./manifest.webmanifest','./icon-192.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{if(event.request.method!=='GET')return;const url=new URL(event.request.url);if(url.origin!==self.location.origin)return;event.respondWith(fetch(event.request,{cache:'no-store'}).then(response=>{const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy));return response;}).catch(()=>caches.match(event.request).then(hit=>hit||caches.match('./index.html'))));});
