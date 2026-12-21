@@ -39,12 +39,20 @@ article h2 small{display:block;font-family:system-ui,sans-serif;font-size:.75rem
 .nav a{color:var(--accent);text-decoration:none;font-size:.9rem}
 .msg{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);padding:80px 10px;line-height:1.8}
 footer{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);font-size:.8rem;padding:10px 0 40px}
+.body p.speaking{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:6px;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 14%,transparent)}
+.player{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--paper);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:.85rem;max-width:calc(100% - 20px)}
+.player[hidden]{display:none}
+.player button,.player select{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:7px 11px;cursor:pointer}
+.player button.main{background:var(--accent);color:var(--paper);border-color:var(--accent);min-width:3.2em}
+.player label{display:flex;align-items:center;gap:3px;color:var(--muted);white-space:nowrap}
+.player .st{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:7em}
 @media (max-width:480px){article{padding:24px 18px;border-radius:0;border-left:0;border-right:0;margin:0 -20px 18px}}
 </style>
 </head>
 <body>
 <div class="progress" id="progress"></div>
-<div class="bar"><span class="t" id="barTitle">불러오는 중…</span><button id="fontDown" aria-label="글자 작게">가−</button><button id="fontUp" aria-label="글자 크게">가+</button><button id="theme" aria-label="밝기 바꾸기">◐</button><button id="save" hidden>저장</button></div>
+<div class="bar"><span class="t" id="barTitle">불러오는 중…</span><button id="fontDown" aria-label="글자 작게">가−</button><button id="fontUp" aria-label="글자 크게">가+</button><button id="theme" aria-label="밝기 바꾸기">◐</button><button id="tts" aria-label="소리로 읽어주기" hidden>🔊</button><button id="save" hidden>저장</button></div>
+<div class="player" id="player" hidden role="group" aria-label="읽어주기"><button id="ttsPrev" aria-label="앞 문단">⏮</button><button class="main" id="ttsPlay" aria-label="읽기">▶</button><button id="ttsNext" aria-label="다음 문단">⏭</button><select id="ttsRate" aria-label="읽기 속도"><option value="0.8">0.8배</option><option value="1">1배</option><option value="1.2">1.2배</option><option value="1.5">1.5배</option></select><label><input type="checkbox" id="ttsCont">다음 화</label><span class="st" id="ttsSt"></span><button id="ttsClose" aria-label="읽어주기 닫기">✕</button></div>
 <main id="main"><div class="msg">불러오는 중…</div></main>
 <footer>Dject로 쓴 작품 · 이 페이지는 링크를 받은 사람만 볼 수 있습니다</footer>
 <script>
@@ -78,6 +86,59 @@ footer{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);fon
       const txt=`${d.title}\n${d.logline?'\n'+d.logline+'\n':''}\n`+chs.map(c=>`\n\n${chTitle(c)}\n\n${String(c.body||'').trim()}`).join('');
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'}));a.download=`${d.title}.txt`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };
+
+    // ── 소리로 읽어주기 (기기 안의 음성 기능, 원고는 밖으로 나가지 않음) ──
+    const synth=window.speechSynthesis;
+    if(synth&&typeof SpeechSynthesisUtterance!=='undefined'){
+      const btn=$('tts'),pl=$('player'),play=$('ttsPlay'),st=$('ttsSt');btn.hidden=false;
+      pref.rate=pref.rate||1;if(pref.cont===undefined)pref.cont=true;
+      $('ttsRate').value=String(pref.rate);$('ttsCont').checked=!!pref.cont;
+      let voice=null;const pickVoice=()=>{const vs=synth.getVoices();voice=vs.find(v=>/^ko(-|_|$)/i.test(v.lang)&&/google/i.test(v.name))||vs.find(v=>/^ko(-|_|$)/i.test(v.lang))||null;};
+      pickVoice();if('onvoiceschanged' in synth)synth.onvoiceschanged=pickVoice;
+      const items=[];// {el, art, text}
+      document.querySelectorAll('#main article').forEach(art=>{
+        const h=art.querySelector('h2');const n=h.querySelector('small')?.textContent||'';const tt=h.textContent.replace(n,'').trim();
+        items.push({el:h,art,text:`${n}. ${tt}`,head:true});
+        art.querySelectorAll('.body p').forEach(p=>{if(p.classList.contains('gap'))return;let s=p.textContent.trim();if(!s)return;
+          if(/^\[.*\]$/.test(s))s='알림. '+s.slice(1,-1);items.push({el:p,art,text:s});});
+      });
+      let idx=-1,playing=false,gen=0,lock=null;
+      const split=s=>{const out=[];let buf='';for(const part of s.split(/(?<=[.!?…。」』"”])\s+/)){if((buf+' '+part).length>180&&buf){out.push(buf);buf=part;}else buf=buf?buf+' '+part:part;}if(buf)out.push(buf);
+        return out.flatMap(x=>x.length<=220?[x]:x.match(/[\s\S]{1,200}(\s|$)/g)||[x]);};
+      const mark=()=>{document.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));const it=items[idx];if(!it)return;it.el.classList.add('speaking');
+        const r=it.el.getBoundingClientRect();if(r.top<70||r.bottom>innerHeight-90)it.el.scrollIntoView({block:'center',behavior:'smooth'});
+        const n=it.art.querySelector('h2 small')?.textContent||'';st.textContent=n;};
+      const keepAwake=async on=>{try{if(on&&!lock&&navigator.wakeLock)lock=await navigator.wakeLock.request('screen');if(!on&&lock){await lock.release();lock=null;}}catch{lock=null;}};
+      const setPlaying=on=>{playing=on;play.textContent=on?'⏸':'▶';play.setAttribute('aria-label',on?'멈춤':'읽기');keepAwake(on);};
+      const stopSpeech=()=>{gen++;synth.cancel();};
+      const speakFrom=(i,auto)=>{
+        stopSpeech();const my=gen;
+        if(i<0)i=0;
+        if(i>=items.length){setPlaying(false);st.textContent='끝';return;}
+        if(auto&&!pref.cont&&items[i].head&&items[idx]&&items[i].art!==items[idx].art){setPlaying(false);st.textContent='이 화 끝';return;}
+        idx=i;mark();
+        const chunks=split(items[i].text);let k=0;
+        const next=()=>{if(my!==gen)return;if(k>=chunks.length){setTimeout(()=>{if(my===gen&&playing)speakFrom(idx+1,true);},items[i].head?500:250);return;}
+          const u=new SpeechSynthesisUtterance(chunks[k++]);u.lang='ko-KR';if(voice)u.voice=voice;u.rate=+pref.rate||1;
+          u.onend=next;u.onerror=e=>{if(my!==gen)return;if(e.error==='interrupted'||e.error==='canceled')return;next();};
+          synth.speak(u);};
+        next();
+      };
+      const firstVisible=()=>{for(let j=0;j<items.length;j++){const r=items[j].el.getBoundingClientRect();if(r.bottom>80)return j;}return 0;};
+      const start=i=>{if(!synth.getVoices().some(v=>/^ko/i.test(v.lang))&&synth.getVoices().length){st.textContent='한국어 음성 없음';}
+        setPlaying(true);speakFrom(i);};
+      btn.onclick=()=>{pl.hidden=false;if(!playing)start(firstVisible());};
+      play.onclick=()=>{if(playing){stopSpeech();setPlaying(false);}else start(idx>=0?idx:firstVisible());};
+      $('ttsPrev').onclick=()=>{setPlaying(true);speakFrom(Math.max(0,idx-1));};
+      $('ttsNext').onclick=()=>{setPlaying(true);speakFrom(idx+1);};
+      $('ttsRate').onchange=e=>{pref.rate=+e.target.value;applyPref();if(playing)speakFrom(idx);};
+      $('ttsCont').onchange=e=>{pref.cont=e.target.checked;applyPref();};
+      $('ttsClose').onclick=()=>{stopSpeech();setPlaying(false);pl.hidden=true;document.querySelectorAll('.speaking').forEach(e=>e.classList.remove('speaking'));};
+      // 읽는 중에 문단을 누르면 그 문단부터
+      $('main').addEventListener('click',e=>{if(pl.hidden)return;const el=e.target.closest('.body p, article h2');if(!el)return;const j=items.findIndex(x=>x.el===el);if(j>=0){setPlaying(true);speakFrom(j);}});
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&playing&&lock===null)keepAwake(true);});
+      addEventListener('pagehide',()=>synth.cancel());
+    }
     const key=`dject.reader.pos.${t.slice(-10)}`;
     try{const y=+localStorage.getItem(key);if(y>200&&!location.hash)scrollTo({top:y});}catch{}
     let tick=0;addEventListener('scroll',()=>{const h=document.documentElement;$('progress').style.width=(h.scrollTop/Math.max(1,h.scrollHeight-h.clientHeight)*100)+'%';
