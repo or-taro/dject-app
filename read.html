@@ -93,7 +93,7 @@ footer{font-family:system-ui,sans-serif;text-align:center;color:var(--muted);fon
       const btn=$('tts'),pl=$('player'),play=$('ttsPlay'),st=$('ttsSt');btn.hidden=false;
       pref.rate=pref.rate||1;if(pref.cont===undefined)pref.cont=true;
       $('ttsRate').value=String(pref.rate);$('ttsCont').checked=!!pref.cont;
-      let voice=null;const pickVoice=()=>{const vs=synth.getVoices();voice=vs.find(v=>/^ko(-|_|$)/i.test(v.lang)&&/google/i.test(v.name))||vs.find(v=>/^ko(-|_|$)/i.test(v.lang))||null;};
+      let voice=null;const pickVoice=()=>{const vs=synth.getVoices();voice=vs.find(v=>/^ko(-|_|$)/i.test(v.lang)&&v.default)||null;};
       pickVoice();if('onvoiceschanged' in synth)synth.onvoiceschanged=pickVoice;
       const items=[];// {el, art, text}
       document.querySelectorAll('#main article').forEach(art=>{
